@@ -186,16 +186,20 @@ async def check_node(spec: NodeSpec) -> None:
     for t in spec.tools:
         _require(REGISTRY.has_tool(t), f"{spec.name}: declares unregistered tool {t!r}")
     ctx = make_context()
-    in_policy = any(s.name == spec.name for s in ctx.policy.steps)
-    settings: dict[str, Any] = dict(ctx.policy.step(spec.name).settings) if in_policy else {}
+    step = next((s for s in ctx.policy.steps if s.node == spec.name), None)
+    settings: dict[str, Any] = dict(step.settings) if step else dict(spec.cls.example)
+    ctx.step = step.name if step else spec.name
     # a required dataset reference gets a sample dataset of its kind, which the gateway can resolve
     for fname, info in spec.config_model.model_fields.items():
         kind = _dataset_kind(info.annotation, info.metadata)
         if kind is not None and fname not in settings:
             settings[fname] = "x"
             ctx.services.gateway.datasets["x"] = sample_dataset(kind)
-    ctx.services.gateway.allowed |= set(spec.tools)
     cfg = spec.config_model.model_validate(settings)
+    declared = spec.cls.declared(cfg)
+    for t in declared.tools:
+        _require(REGISTRY.has_tool(t), f"{spec.name}: its example settings name unregistered tool {t!r}")
+    ctx.services.gateway.allowed |= set(spec.tools) | set(declared.tools)
     r = await asyncio.wait_for(spec.cls().act(ctx, cfg), timeout=spec.cls.timeout_s)  # may call the configured model
     _require(isinstance(r, NodeResult) and isinstance(r.text, str), f"{spec.name}.act must return NodeResult with str text")
 

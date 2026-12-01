@@ -98,17 +98,21 @@ def validate_policy(
 
     for i, step in enumerate(steps):
         base = f"flow[{i}]"
-        if not REGISTRY.has_node(step.name):
-            errors.append(PolicyError(f"{base}", _unknown("step", step.name, REGISTRY.node_names())))
+        if not REGISTRY.has_node(step.node_name):
+            what = f"{base}.{step.name}.node" if step.node else base
+            errors.append(PolicyError(what, _unknown("step", step.node_name, REGISTRY.node_names())))
         else:
-            spec = REGISTRY.node(step.name)
+            spec = REGISTRY.node(step.node_name)
             try:
-                spec.config_model.model_validate(step.settings)
+                step_cfg = spec.config_model.model_validate(step.settings)
             except ValidationError as e:
                 for err in e.errors():
                     sub = loc_to_path(tuple(err["loc"]))
                     errors.append(PolicyError(f"{base}.{step.name}" + (f".{sub}" if sub != "<root>" else ""), err["msg"]))
             else:
+                for t in spec.cls.declared(step_cfg).tools:  # a tool the settings name (a tool_step's `tool`)
+                    if not REGISTRY.has_tool(t, tenant):
+                        errors.append(PolicyError(f"{base}.{step.name}.tool", _unknown("tool", t, REGISTRY.tool_names(tenant))))
                 for fname, kind, ds in dataset_refs(spec.config_model, step.settings):
                     path = f"{base}.{step.name}.{fname}"
                     if datasets is None:  # offline build: no catalog to check against
@@ -117,8 +121,8 @@ def validate_policy(
                         errors.append(PolicyError(path, _unknown("dataset", ds, sorted(datasets))))
                     elif datasets[ds] != kind:
                         errors.append(PolicyError(path, f"{ds!r} is an {datasets[ds]} dataset; {step.name} needs a {kind} one"))
-        if REGISTRY.has_node(step.name) and step.repairs is not None:
-            maxima = node_repairs(REGISTRY.node(step.name).repairs, defaults)
+        if REGISTRY.has_node(step.node_name) and step.repairs is not None:
+            maxima = node_repairs(REGISTRY.node(step.node_name).repairs, defaults)
             asked = step.repairs if isinstance(step.repairs, dict) else dict.fromkeys(maxima, step.repairs)
             for stage, n in asked.items():
                 path = f"{base}.{step.name}.repairs" + (f".{stage}" if isinstance(step.repairs, dict) else "")
@@ -141,10 +145,10 @@ def validate_policy(
     seen: set[str] = set()
     form_fields: set[str] = set()
     for s in steps:
-        if not REGISTRY.has_node(s.name):
+        if not REGISTRY.has_node(s.node_name):
             continue
         try:
-            cfg = REGISTRY.node(s.name).config_model.model_validate(s.settings).model_dump()
+            cfg = REGISTRY.node(s.node_name).config_model.model_validate(s.settings).model_dump()
         except ValidationError:
             continue  # reported above with its own path
         form_fields |= {f"{s.name}.{f['name']}" for f in (cfg.get("fields") or [])}

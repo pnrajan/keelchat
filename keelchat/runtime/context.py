@@ -157,6 +157,8 @@ class TurnContext:
     system_prompt: str = ""
     verdict: AnswerVerdict | None = None
     route: str | None = None
+    #: the flow step the node now acting runs for (its name in the policy; the orchestrator sets it)
+    step: str | None = None
     reask: bool = False
     planner_detour: bool = False
     node_result: NodeResult | None = None

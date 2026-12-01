@@ -9,7 +9,7 @@ from keelchat.policy.compiler import build
 from keelchat.registry.contract import ContractViolation, all_registered, check_capability, check_tool
 from keelchat.registry.core import REGISTRY, ToolSpec, tool
 from keelchat.registry.discovery import discover_packages, packages_from_env
-from keelchat.registry.mcp import register_mcp_servers, servers_from_env
+from keelchat.registry.mcp import headers_from_env, list_tools, register_mcp_servers, servers_from_env
 from keelchat.runtime.decide.tool_gateway import ToolGateway
 from keelchat.testing.fakes import FakeTools
 from tests.conftest import ROOT
@@ -124,6 +124,83 @@ async def test_mcp_server_tools_are_registered_namespaced_and_run_through_the_ga
         return {"employee_id": employee_id}
 
     await check_capability("tool", "tm.lookup_plan", fake)  # the same contract as every other tool, with a fake backend
+
+
+async def test_http_mcp_server_gets_the_headers_configured_for_its_alias(monkeypatch):
+    """A keyed provider: KEELCHAT_MCP_HEADERS_<ALIAS> is sent on every request to that HTTP server, on listing and on
+    each call. The server here is an in-process MCP server behind a bearer check, reached over an ASGI transport."""
+    import httpx2
+    from mcp.server.mcpserver import MCPServer
+    from mcp.server.transport_security import TransportSecuritySettings
+    from mcp.types import ToolAnnotations
+
+    from keelchat.registry import mcp as adapter
+
+    server = MCPServer("hq")
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def whoami() -> dict[str, str]:
+        """The tenant the key belongs to."""
+        return {"tenant": "acme"}
+
+    security = TransportSecuritySettings(enable_dns_rebinding_protection=False)  # the test host is "t"
+    inner = server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True, transport_security=security)
+    seen: list[str] = []
+
+    async def guarded(scope, receive, send):
+        if scope["type"] == "http":
+            auth = dict(scope.get("headers") or []).get(b"authorization", b"").decode()
+            seen.append(auth)
+            if auth != "Bearer s3cret":
+                await send({"type": "http.response.start", "status": 401, "headers": [(b"content-type", b"application/json")]})
+                await send({"type": "http.response.body", "body": b'{"detail": "no"}'})
+                return
+        await inner(scope, receive, send)
+
+    def client(headers):
+        return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=guarded), headers=headers)
+
+    monkeypatch.setattr(adapter, "_http_client", client)
+    monkeypatch.setenv("KEELCHAT_MCP_HEADERS_HQ", "Authorization: Bearer s3cret, X-Trace: on")
+    monkeypatch.setenv("KEELCHAT_MCP_HEADERS_LOCAL", "Authorization: Bearer nope")
+    headers = headers_from_env({"hq": "http://t/mcp", "local": "python server.py"})
+    assert headers == {"hq": {"Authorization": "Bearer s3cret", "X-Trace": "on"}}  # a stdio server takes no headers
+    async with server.session_manager.run():
+        specs = await list_tools("hq", "http://t/mcp", headers=headers["hq"], timeout_s=10)
+        assert [s.name for s in specs] == ["hq.whoami"] and specs[0].side_effects == "none"
+        assert await specs[0].fn() == {"tenant": "acme"}
+        with pytest.raises(ExceptionGroup):  # without the header the provider refuses (401), and the listing fails
+            await list_tools("hq", "http://t/mcp", headers=None, timeout_s=10)
+    assert seen[:-1] and all(a == "Bearer s3cret" for a in seen[:-1]) and seen[-1] == ""
+    monkeypatch.setenv("KEELCHAT_MCP_HEADERS_HQ", "Authorization Bearer s3cret")
+    with pytest.raises(ValueError, match="KEELCHAT_MCP_HEADERS_HQ"):
+        headers_from_env({"hq": "http://t/mcp"})
+    monkeypatch.setenv("KEELCHAT_MCP_SERVERS", "hq=http://t/mcp")
+    assert register_mcp_servers(REGISTRY) == []  # bad header configuration is logged, never fatal
+
+
+def test_an_external_mcp_server_must_be_https(caplog):
+    """Plaintext HTTP would carry the headers, and every argument, in the clear: an external `http://` target is refused
+    and that server skipped. Loopback stays allowed for local development."""
+    cfg = {"ext": "http://mcp.example.com/mcp", "down": "python -c 'import sys; sys.exit(1)'"}
+    with caplog.at_level("ERROR", logger="keelchat.mcp"):
+        assert register_mcp_servers(REGISTRY, cfg) == []
+    assert len(cfg) == 2  # the caller's mapping is left alone
+    assert "mcp server refused" in caplog.text  # the external server; the stdio one was tried and found down
+    assert (
+        not adapter_refuses("https://mcp.example.com/mcp") and not adapter_refuses("http://127.0.0.1:8000/mcp") and not adapter_refuses("http://localhost/mcp")
+    )
+    assert adapter_refuses("http://10.0.0.5/mcp") and adapter_refuses("http://mcp.example.com/mcp")
+
+
+def adapter_refuses(target: str) -> bool:
+    from keelchat.registry.mcp import check_target
+
+    try:
+        check_target("x", target)
+    except ValueError:
+        return True
+    return False
 
 
 MINIMAL_MCP = """

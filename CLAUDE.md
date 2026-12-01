@@ -69,4 +69,4 @@ Don't create a new top-level package. If nothing above fits, ask.
 - Use maintained libraries. Never write security primitives.
 
 Detail: `docs/ARCHITECTURE.md`, `docs/ADDING_A_CAPABILITY.md`, `docs/WRITING_AN_AGENT.md`, `docs/POLICY_LANGUAGE.md`,
-`docs/REFERENCE.md`, `docs/DEVELOPER_GUIDE.md`.
+`docs/REFERENCE.md`.

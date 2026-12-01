@@ -280,6 +280,9 @@ def test_the_language_reference_names_every_key_the_build_accepts() -> None:
     for k in ("guardrails", "limits", "handoff"):
         keys |= set(s["properties"][k]["properties"])
     for alt in s["properties"]["flow"]["items"]["oneOf"][1:]:
+        if "properties" not in alt:  # a step with its own name (`node:`): its keys are the node's, checked below
+            keys |= set(alt["additionalProperties"]["properties"])
+            continue
         ((name, body),) = alt["properties"].items()
         if not REGISTRY.node(name).cls.__module__.startswith("keelchat."):
             continue  # a package's own step (e.g. booking_caps, registered by another test) documents itself

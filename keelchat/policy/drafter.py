@@ -24,8 +24,10 @@ SYSTEM = """You write agent policies: one YAML file that defines a goal-oriented
 Keys (no others): agent, charter, languages, tools, flow, guardrails, limits, memory, mode, rules, handoff, small_talk.
 - agent: lowercase id with dashes. charter: 2-4 sentences: what the bot helps with, its tone, and what is out of scope.
 - flow: the steps in order, each a step name from the catalog, or `- name: {settings}` with that step's settings.
-  Use only steps, tools, guardrails and datasets named in the catalog. A step that needs a dataset must name one of
-  the listed datasets of its kind; if none fits, leave that step out.
+  Use only steps, tools, guardrails and datasets named in the catalog. To call one listed tool at a fixed point in the
+  flow, give the entry its own name and run `tool_step`: `- find_order: {node: tool_step, tool: <tool>, ask: [<args>]}`,
+  naming only arguments the tool takes; `args: {zone: $time_zone}` fills one from an earlier answer or output. A step
+  that needs a dataset must name one of the listed datasets of its kind; if none fits, leave that step out.
 - Questions answered from documents: add `knowledge_search` to `tools` (answers side questions during any step), or
   a `knowledge` step when answering them is the bot's main job.
 - Settings follow each step's `format` (a JSON Schema) exactly. Quote strings YAML would read as true/false/null

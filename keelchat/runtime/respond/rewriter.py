@@ -214,7 +214,8 @@ class Rewriter:
         asks = q is not None and r.exit_reason is None
         language = "" if english else f"- Write it in the session language ({ctx.language}).\n"
         step = q.step if q else ctx.route
-        ability = REGISTRY.node(step).description.split("\n")[0] if step and REGISTRY.has_node(step) else ""
+        node = next((s.node for s in ctx.policy.steps if s.name == step), step)
+        ability = REGISTRY.node(node).description.split("\n")[0] if node and REGISTRY.has_node(node) else ""
         lines = [f"This step: {ability}" if ability else "", f"Goal: {r.goal or 'Say the plain version naturally.'}"]
         if asks and q is not None:
             lines.append(f"Ask for: {q.field.replace('_', ' ')}; a valid answer is {q.expect}. Sample wording: {q.ask}")

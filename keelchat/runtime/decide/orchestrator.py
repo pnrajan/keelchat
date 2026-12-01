@@ -63,9 +63,10 @@ class Orchestrator:
     name = "orchestrator"
 
     async def _run_node(self, ctx: TurnContext, name: str) -> NodeResult:
-        spec = REGISTRY.node(name)
-        settings = ctx.policy.step(name).settings if any(s.name == name for s in ctx.policy.steps) else {}
-        cfg = spec.config_model.model_validate(settings)
+        step = next((s for s in ctx.policy.steps if s.name == name), None)  # a flow step, or a node run on its own (handoff, exit)
+        spec = REGISTRY.node(step.node if step else name)
+        cfg = spec.config_model.model_validate(step.settings if step else {})
+        ctx.step = name
         services, models = ctx.services, rules.models_for(ctx, name)
         if models is not services.models:  # the step's tier, while it acts
             ctx.services = replace(services, models=models)

@@ -35,9 +35,12 @@ class Rule(PolicyModel):
 
 
 class FlowStep(PolicyModel):
-    """One flow entry: ``- job_search`` or ``- form_fill: {requires: [...], fields: [...]}``."""
+    """One flow entry: ``- job_search`` or ``- form_fill: {requires: [...], fields: [...]}``. A step may name the node it
+    runs when its own name differs: ``- find_customer: {node: tool_step, tool: crm.lookup}`` (so a flow can use a node twice)."""
 
     name: str
+    #: the registered node this step runs; None: the step's name is the node's
+    node: str | None = None
     requires: list[str] | None = None
     mode: Mode | None = None
     #: repair attempts for this step: one number for every stage, or per stage ({sql: 1}); never above the node's maximum
@@ -65,6 +68,7 @@ class FlowStep(PolicyModel):
                 raise ValueError("step name must be a string")
             return cls(
                 name=name,
+                node=body.pop("node", None),
                 requires=body.pop("requires", None),
                 mode=body.pop("mode", None),
                 repairs=body.pop("repairs", None),
@@ -76,6 +80,10 @@ class FlowStep(PolicyModel):
                 settings=body,
             )
         raise ValueError("a flow step is a name or a single-key mapping {name: settings}")
+
+    @property
+    def node_name(self) -> str:
+        return self.node or self.name
 
 
 class MemoryField(PolicyModel):

@@ -89,6 +89,9 @@ The planner only reads: it never runs an action, never completes a step and neve
 turn are capped by `limits.planner_calls`, counted in code. `mode` can also be set per step
 (`- job_search: {mode: adaptive}`).
 
+Tools come from Python, a tenant's HTTP endpoint or an MCP server. Any tool runs as a flow step with
+[`tool_step`](POLICY_LANGUAGE.md#tool_step-settings).
+
 ## Remember things between conversations
 
 ```yaml

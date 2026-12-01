@@ -6,6 +6,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Any tool as a flow step.** `- find: {node: tool_step, tool: crm.lookup_customer, ask: [name]}` asks for the
+  listed arguments, fills the rest from earlier results, calls, and completes. A write runs only after the user
+  confirms the call. `node:` lets a flow use one node several times. [Settings](docs/POLICY_LANGUAGE.md#tool_step-settings).
+- **Keyed MCP servers.** `KEELCHAT_MCP_HEADERS_<ALIAS>` sends headers to one server; values are never logged.
+  External servers must use HTTPS. Five public read-only servers: [Adding a capability](docs/ADDING_A_CAPABILITY.md#mcp-server).
 - **Charts in the console and the website widget.** A reply's table draws the chart its shape allows (bar, line or
   points, picked by code from the column kinds) with Vega-Lite; a selectable listing's entries are buttons that send the
   entry's key or number. The widget loads the chart module from the API host, never from a third party. A month
@@ -37,8 +42,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   server, never the caller; an MCP tool is a write unless the server says `readOnlyHint`; the contract suite's socket
   guard raises only in the task that asked for it; a retired policy stops its sessions at once, cached or not, and a
   pinned policy whose YAML no longer compiles to its hash fails closed; the handoff inbox withholds sensitive memory
-  values; in-flight memory writes are drained at shutdown. `docs/ARCHITECTURE_GUIDE.md` states the delivery
-  guarantees and the remaining limits plainly.
+  values; in-flight memory writes are drained at shutdown. [Architecture](docs/ARCHITECTURE.md#7-boundaries-and-contracts) states the
+  delivery guarantees and the remaining limits plainly.
 - Wrong tool calls correct themselves: the Tool Gateway rejects a wrong name, a tool the policy doesn't allow, or bad
   arguments with a `fix` written by code (each wrong field and the arguments the tool takes). The planner calls again
   with it, up to 2 times per tool per turn (counted in code), then drops the tool. The planner refuses write tools in
@@ -79,7 +84,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `item.text()`; text channels read the same as before. The gateway validates tool output against the tool's return
   hint (`bad_output` on a mismatch), and `analytics_query` declares `AnalysisResult`, so `sales_analyst.yaml` hashes
   differently: sessions pinned on the old hash fail closed after an upgrade and start again. Extensions that returned
-  dict items return a `Listing` (`examples/extensions/booking_caps/steps.py`). [Plan](docs/TYPED_ITEMS_PLAN.md).
+  dict items return a `Listing` (`examples/extensions/booking_caps/steps.py`)..
 
 - With OpenRouter by key, `KEELCHAT_MODEL_VERIFY` unset means the classify model, as the planner's grounding check
   already was, instead of the generate model; a reasoning writer set with `KEELCHAT_MODEL_GENERATE` no longer spends

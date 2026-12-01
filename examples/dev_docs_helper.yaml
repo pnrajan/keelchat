@@ -1,0 +1,10 @@
+# Two public MCP servers as tools, no code. Start with
+#   KEELCHAT_MCP_SERVERS="time=uvx mcp-server-time, context7=https://mcp.context7.com/mcp"
+# and every tool they expose registers as <alias>.<tool>; the planner picks from the ones allowed here.
+agent: dev-docs-helper
+charter: >
+  Answer developers' questions about libraries and frameworks from their current documentation, with a short code
+  example when one helps, and tell the time in any time zone. Out of scope: anything else.
+mode: planner
+tools: [context7.resolve-library-id, context7.query-docs, time.get_current_time, time.convert_time]
+limits: {digressions: 3}

@@ -117,7 +117,8 @@ set, with comments and defaults. Only the model provider is required; everything
 | `KEELCHAT_MCP_ALLOWED_HOSTS` | host names `/mcp` accepts, comma-separated; turns on its DNS-rebinding check. Unset: the key alone guards it |
 | `KEELCHAT_CLIENT_IP_HEADER` | the proxy header that carries the visitor's address (`Fly-Client-IP` on Fly.io), for the public widget's per-visitor rate limits. Unset: the connection's address, so behind a proxy every visitor shares one limit |
 | `REDIS_URL`, `DATABASE_URL` | Redis for sessions; Postgres for memory, versions, datasets, tools, audit, handoffs and rate limits. In-process when unset (`scripts/db.sh up` starts both) |
-| `KEELCHAT_CAPABILITY_PACKAGES`, `KEELCHAT_MCP_SERVERS` | extension packages and MCP servers to load capabilities from |
+| `KEELCHAT_CAPABILITY_PACKAGES`, `KEELCHAT_MCP_SERVERS` | extension packages and MCP servers to load capabilities from; an HTTP server is `https://` unless on loopback |
+| `KEELCHAT_MCP_HEADERS_<ALIAS>` | `Name: value` pairs, comma-separated, sent on every request to that HTTP MCP server (`Authorization: Bearer …`); never logged |
 | `KNOWLEDGE_URL`, `ANALYTICS_URL`, `KEELCHAT_DATA_ROOT`, `KEELCHAT_DATA_BUCKETS` | the Knowledge and Analytics Services, and where dataset sources may live. Without `KNOWLEDGE_URL`, knowledge bases are indexed and searched inside the API. The Docker image sets `KEELCHAT_DATA_ROOT=/data` |
 | `KNOWLEDGE_EMBEDDER`, `KNOWLEDGE_EMBED_MODEL` | the embedding model for knowledge search: `litellm`, `chonkie`, `sentence-transformers`, `siliconflow`, `hash`, a registered name or `package.module:Name`; unset, the best available ([Embeddings](FEATURES.md#answer-from-documents)) |
 | `KNOWLEDGE_EMBED_DIM` | `litellm` embedder: the vector size, for a model whose size is not known |
@@ -187,6 +188,45 @@ deploys by hand. Without `FLY_API_TOKEN` it does nothing, and it refuses an app 
 Elsewhere (Railway, Koyeb, Cloud Run, a VM): build the `Dockerfile`, serve port 8080, check `/health`, and set the
 same variables.
 
+## Local development
+
+### Set up
+
+Needs macOS, Linux or WSL 2, and a model provider key. `./setup.sh` checks for git, curl,
+[uv](https://docs.astral.sh/uv/) and Node 20+ (and Docker with `--docker`), offers to install what's missing with
+Homebrew, apt, dnf or pacman, writes `.env` with your key, and installs the Python and console dependencies.
+
+```bash
+./setup.sh                        # asks before each install; --yes to skip asking, --check to only report
+./run.sh                          # console, API, Knowledge and Analytics Services
+```
+
+To set up by hand: `cp .env.example .env` (set `KEELCHAT_LLM` and the matching `*_API_KEY`), then
+`uv sync --all-extras`. Docker is optional: it runs the whole stack (`scripts/local.sh up`), Redis/Postgres on their
+own (`scripts/db.sh up`), and the local code sandbox.
+
+There is no fake model. Tests, simulations and evals call the provider in `.env`, so a key is needed even for
+`pytest`.
+
+### Run modes
+
+| Command | What runs | Use it for |
+|---|---|---|
+| `./run.sh` | console (Vite, hot reload), API, Knowledge (indexes `examples/knowledge`), Analytics (registers `examples/data` as `sales`) | everyday development |
+| `./run.sh --sandbox` | the same, plus statistics code in a local Docker sandbox (builds `keelchat-sandbox:latest` on first use) | analytics questions that need Python |
+| `./run.sh --build` | the same services, with the console built into `frontend/dist` and served by the API at `http://127.0.0.1:8000/console/` (no Vite) | checking the production bundle |
+| `./run.sh --fake-tools` | API and console only; every tool uses its in-memory fake | runtime work that does not touch the services |
+| `scripts/try.sh` | built console and API, all in memory (ignores `DATABASE_URL` and `REDIS_URL`), with `support-assistant` saved and three tests; the next free port from 8000; `--judge` adds the judged checks | trying the Tests, Rate and Judge tabs |
+| `scripts/local.sh up` | the API with the built console, Redis and Postgres, all in Docker (`docker compose --profile app`); data kept in volumes; the next free ports from 8000, 6379 and 5432; `logs`, `down`, `reset` | trying it the way it deploys, with saved data |
+| `scripts/dev.sh --knowledge` / `--analytics` | one data service; fakes for the other tools | working on one service |
+| `scripts/knowledge.sh`, `scripts/analytics.sh` | one service on its own | service-only work, with `curl` |
+
+Compiled policies live in the API's memory. **Saved versions** (**Save version** in the console, or
+`POST /v1/tenants/{tenant}/agents`) are stored in Postgres when `DATABASE_URL` is set, and each agent's active version
+is rebuilt from its YAML when the API starts. Sessions are in memory unless `REDIS_URL` is set. So without those,
+**restarting the API (including the hot reload after any edit under `keelchat/`) loses policies and sessions**.
+The console says so: build the policy again and start a new session.
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -199,6 +239,16 @@ same variables.
 | `./setup.sh` stops on a missing tool | it lists what's missing and the command it would run: rerun with `--yes`, or install those yourself. On Windows, run it inside WSL 2 |
 | `scripts/local.sh up` says Docker is not running | start Docker Desktop (macOS, Windows) or `sudo systemctl start docker` (Linux) |
 | `scripts/local.sh up`: the API container exits | `scripts/local.sh logs`; usually no model key in `.env` |
+| Build fails with `unregistered dataset 'sales' (known: [...])` | the dataset is not registered for that tenant: register it first (step 1); the error suggests close names |
+| Registration returns 422 | the source is outside `KEELCHAT_DATA_ROOT`, missing, empty, or unreadable: the message names the reason |
+| Log line "saved version no longer builds" at start | a saved version names a capability or dataset that is gone: fix the YAML, save a new version and activate it |
+| Analysis `partial`, figures dropped | the model cited numbers the data does not contain (each must match a value, or a difference, ratio or percentage change of two, to its shown rounding), or a provider rate limit: read *Limitations*; retry when the limit clears |
+| Analysis `partial` with "did not pass verification" | the verifier found problems it could not get fixed within `repairs.verify` rounds: read the problems under *Limitations* and the *Verification* section in the Analysis tab |
+| "I couldn't confirm an answer to that from our documents." | the knowledge answer never passed verification against the passages: check the passages the search returned; the Analysis tab shows the verifier's problems |
+| Statistics questions answered with SQL only | `KEELCHAT_SANDBOX` is unset: `./run.sh --sandbox`, or `KEELCHAT_SANDBOX=agentcore` |
+| Bubblewrap sandbox fails inside Docker | the container blocks user namespaces: run it with `--security-opt systempaths=unconfined --security-opt seccomp=unconfined` |
 
-Every log line carries `session_id`, so `grep <session_id>` follows one conversation. More in
-[`DEVELOPER_GUIDE.md`](DEVELOPER_GUIDE.md#debugging).
+Start with the console's Inspector (**This reply**: *Why* lists each stage of the last turn, *State* the stored session,
+*Analysis* the SQL, checks and verifier problems). Then the logs: every line carries `session_id`, `turn_id`,
+`policy_hash` and `stage`, so `grep <session_id>` follows one conversation; look for `routing`, `tool failed`,
+`analysis done`.

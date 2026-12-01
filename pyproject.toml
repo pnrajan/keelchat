@@ -27,6 +27,7 @@ dependencies = [
     "litellm>=1.50", # the default provider (OpenRouter) and every non-Anthropic model go through litellm
     "sentry-sdk[fastapi]>=2.20",
     "mcp>=1.0", # the API serves /mcp, so the server cannot start without it
+    "httpx2>=2.0", # the HTTP client the MCP transports take; registry/mcp.py builds one per server with its headers
     "pyjwt[crypto]>=2.8", # scoped API tokens (keelchat/api/keys)
     "duckdb>=1.1", # the dashboards add up audit records in DuckDB (runtime/audit.py:audit_db)
 ]

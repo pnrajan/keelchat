@@ -78,7 +78,7 @@ charter text, which every prompt receives.
      `StepGraph`, runs the node, chains completed steps in the same turn, answers an enquiry alongside an answer, and
      runs the planner for `needs_multi_step` enquiries in adaptive mode. Completed sessions turn edits into follow-up
      records.
-   - **Nodes** (`greet_consent`, `job_search`, `form_fill`, `knowledge`, `analytics`, `survey`, `conversation_survey`,
+   - **Nodes** (`greet_consent`, `job_search`, `form_fill`, `knowledge`, `analytics`, `survey`, `conversation_survey`, `tool_step`,
      `handoff`, `exit`) ask one question at a time, validate
      answers with the model, confirm prefilled or remembered values, and reach tools only through the **Tool Gateway**
      (allow list, timeouts, retries, circuit breaker, sensitive-value scrub). Actions (`submit_application`) run only
@@ -209,6 +209,12 @@ in-process stores and fake backends for tools that have no URL.
   Vendor error text is logged, never shown to the user.
 - Structured JSON logs carry `session_id`, `turn_id`, `policy_hash`, `stage`, `latency_ms`; user text is logged only
   after PII redaction and sensitive memory values are never logged.
+- Delivery guarantees, stated plainly: a turn is at-most-once per `channel_message_id`, but the duplicate check is not
+  atomic with the save, so a crash between the save and `mark_seen` can run a redelivered message twice. State is
+  saved before the reply is sent; a `VersionConflict` on save is a 409 with no retry, after any tool or action side
+  effects. HTTP callers get the reply in the response body; a WhatsApp send failure is logged and lost (no outbox).
+  Memory writes are best-effort background tasks, drained at shutdown, with no retry. Nothing is exactly-once across
+  external systems.
 
 ## 8. Testing and evaluation
 
