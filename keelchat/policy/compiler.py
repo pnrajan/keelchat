@@ -99,8 +99,10 @@ class CompiledPolicy(BaseModel):
         """Every field a step takes: its configured `fields` (a form), else the node's declared ones."""
         if not any(s.name == name for s in self.steps):
             return []
-        configured = [str(f["name"]) for f in self.step(name).settings.get("fields", []) or []]
-        return configured or list(REGISTRY.node(name).cls.fields)
+        step = self.step(name)
+        configured = [str(f["name"]) for f in step.settings.get("fields", []) or []]
+        spec = REGISTRY.node(step.node)
+        return configured or list(spec.cls.declared(spec.config_model.model_validate(step.settings)).fields)
 
     @property
     def fields(self) -> list[str]:
@@ -161,8 +163,10 @@ def compile_policy(
     tool_set: list[str] = []
     used_datasets: set[str] = set()
     for s in policy.flow or []:
-        spec = REGISTRY.node(s.name)
-        settings = spec.config_model.model_validate(s.settings).model_dump(mode="json")
+        spec = REGISTRY.node(s.node_name)
+        step_cfg = spec.config_model.model_validate(s.settings)
+        declared = spec.cls.declared(step_cfg)  # what the settings add: a tool_step's tool and output
+        settings = step_cfg.model_dump(mode="json")
         used_datasets |= {ds for _, _, ds in dataset_refs(spec.config_model, settings)}
         for f in settings.get("fields", []) or []:
             if f.get("max_reasks") is None:
@@ -170,12 +174,12 @@ def compile_policy(
         steps.append(
             CompiledStep(
                 name=s.name,
-                node=s.name,
+                node=s.node_name,
                 requires=reqs[s.name],
                 mode=s.mode or mode,
                 settings=settings,
-                tools=list(spec.tools),
-                produces=list(spec.produces),
+                tools=[*spec.tools, *declared.tools],
+                produces=[*spec.produces, *declared.produces],
                 repairs=resolve_repairs(spec.repairs, defaults, policy.limits.repairs, s.repairs),
                 verify=spec.verify if s.verify is None else s.verify,
                 rules=s.rules,
@@ -184,7 +188,7 @@ def compile_policy(
                 think=s.think,
             )
         )
-        for t in spec.tools:
+        for t in [*spec.tools, *declared.tools]:
             if t not in tool_set:
                 tool_set.append(t)
     for t in [*policy.tools, *([policy.handoff.notify] if policy.handoff and policy.handoff.notify else [])]:

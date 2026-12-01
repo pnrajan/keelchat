@@ -40,30 +40,8 @@ Comments (`# ...`) are kept when the console edits a file.
 
 ## A fuller policy
 
-```yaml
-agent: support-assistant                 # required
-charter: >                               # required
-  Help customers with orders and returns. Friendly, concise.
-  Out of scope: legal or medical advice.
-languages: [en, es]
-small_talk: brief
-tools: [knowledge_search]
-flow:
-  - greet_consent
-  - form_fill:
-      think: true
-      curious: true
-      fields:
-        - {name: order_number, ask: "What is your order number?", expect: An order number in any format}
-        - {name: issue, ask: "What went wrong?", expect: A short description of the problem, optional: true}
-rules:
-  - {name: damaged_item, when: the customer says an item arrived damaged, then: say a free replacement can be sent}
-guardrails: {input: [prompt_injection, sql_injection], output: [pii, no_legal_advice]}
-limits: {reasks: 3, digressions: 3}
-memory:
-  - {field: preferred_contact, extract: How they prefer to be contacted, type: email|phone|chat, half_life: 90d}
-handoff: {when: [user_request, max_reasks], timeout: 2h}
-```
+[`examples/support_assistant.yaml`](../examples/support_assistant.yaml): knowledge, a form, rules, handoff and memory in
+one file, built by the test suite.
 
 ## Top-level keys
 
@@ -96,6 +74,7 @@ until its job is done, then the next ready one starts.
 | `knowledge` | Answers questions from your documents, and says so when they don't cover one. | `dataset` |
 | `analytics` | Answers questions about a structured dataset with checked figures. | `dataset` (required) |
 | `job_search` | Searches jobs and lets the person pick one. | none |
+| `tool_step` | Collects what one tool needs, calls it, shows the result. Any registered tool, MCP included; name the step and set `node: tool_step` to use it more than once. | `tool`, `ask`, `args`, `confirm`, `produces`, `show`, `closing` |
 | `handoff` | Passes the conversation to a person. Runs from the top-level `handoff` key and rules with `handoff: true`; don't list it in `flow`. | none |
 | `exit` | Ends the conversation. It runs by itself when the flow is done. | none |
 
@@ -105,6 +84,7 @@ Your own steps (registered in Python, see [Adding a capability](ADDING_A_CAPABIL
 
 | Key | Value | Default | Meaning |
 |---|---|---|---|
+| `node` | a step name | the entry's name | The step this entry runs: `- find: {node: tool_step, ...}`, so a flow can use one step several times. |
 | `requires` | list of step names | the step before | Steps that must finish before this one starts. |
 | `mode` | `flow`, `planner`, `adaptive` | the policy's | `adaptive` lets a question that needs several lookups use the planner inside this step. |
 | `rules` | list of rules | none | Rules that apply only while this step is asking. |
@@ -190,6 +170,24 @@ An objective:
 | `options` | list of `{key, label}` | none | For `measure: choice`. |
 | `ask` | text | written from `learn` | A sample question. |
 | `max_probes` | number, 0-3 | 1 | Follow-ups when an answer is thin. |
+
+### `tool_step` settings
+
+```yaml
+- find: {node: tool_step, tool: crm.lookup_customer, ask: [name], produces: customer}
+```
+
+| Key | Value | Default | Meaning |
+|---|---|---|---|
+| `tool` | tool name | required | The tool to call. Joins the allow list. |
+| `ask` | names, or `{name, ask, expect}` | none | Arguments asked of the user, one per turn. `expect` defaults to the tool's description of the argument. |
+| `args` | mapping | none | Fixed arguments. `$customer.id` reads an earlier output or answer. An unresolved `$` ends the step as `tool_unavailable`. |
+| `confirm` | `true`/`false` | `false` | Show the call; run once on yes. Always on for a write tool. "No" completes with `{declined: true}`. |
+| `produces` | output name | the tool's name | Where the result is kept. Later steps read it as `$<name>`. |
+| `show` | `true`/`false` | `true` | Also give a list result to channels as a table or list item. |
+| `closing` | sentence | tell them the result | What the reply does with the result. |
+
+Example over a public MCP server: [`examples/time_steps.yaml`](../examples/time_steps.yaml).
 
 ### `knowledge` and `analytics` settings
 

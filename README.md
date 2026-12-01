@@ -40,88 +40,6 @@ from the dental example bot, before and after [#31](https://github.com/pnrajan/k
 | **In the prompt** | "No problem. Which dental treatment are you looking for? I need to connect you with a staff member right away." Nobody gets the chat. |
 | **In code** (`handoff: true`) | "That sounds urgent, and I'm sorry you've been through that. I've passed this to a person on our team." A person gets the chat. |
 
-## Features
-
-<table>
-<tr>
-<td colspan="2" valign="middle">
-
-### Describe it in plain English
-
-Say what the bot should do in a sentence or two. keelchat drafts the policy, tells you back what it will ask and
-when it hands over, and takes changes in plain words ("also ask for a phone number"). The result is one short YAML
-file you can review and keep in git.
-
-<img src="https://raw.githubusercontent.com/pnrajan/keelchat/main/docs/assets/compose.jpg" width="900" alt="Compose: a dental clinic's booking bot written from a description and read back in plain words (what it asks, when it hands an emergency to a person), with Try it, Save, a box to ask for changes, and Knowledge base, Fine-tune and Show YAML below" />
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### Code decides, the model phrases
-
-Answers are checked, re-asks and budgets are counted, and handover happens in code. A model never ends a
-conversation or skips a step.
-
-</td>
-<td width="50%" valign="top">
-
-### Safe by default
-
-Tools go through one gateway (allow list, timeouts, circuit breaker). Input and output guardrails are on from the
-start. Memory keeps only the items you list, with consent for sensitive ones.
-
-</td>
-</tr>
-<tr>
-<td colspan="2" valign="middle">
-
-### Try it and see why
-
-Chat with the bot next to its YAML. The **Inspector** shows why each reply was chosen: the step, the rule that
-fired, and how the reply was planned.
-
-<img src="https://raw.githubusercontent.com/pnrajan/keelchat/main/docs/assets/console-trace.jpg" width="900" alt="The Inspector's Why tab: how the reply was planned (what it needs, the damaged_item rule, three steps), with the stage timings folded below" />
-
-</td>
-</tr>
-<tr>
-<td colspan="2" valign="middle">
-
-### A stronger model reviews your test chats
-
-**Test → Judge** has a stronger model read a trial chat, list what went wrong on which turn, and propose fixes to
-the policy or the code. Test sets are generated from the YAML.
-
-<img src="https://raw.githubusercontent.com/pnrajan/keelchat/main/docs/assets/console-judge.jpg" width="900" alt="The Judge tab: a summary of the test chat and its problems by turn, each marked by severity, each with the user's message and the agent's reply" />
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### Any model, any channel
-
-OpenRouter by default (Claude Haiku 5.5, both tiers), Anthropic directly, or anything litellm reaches
-(OpenAI, Gemini, Bedrock, Ollama). Web widget (also from a CDN), WhatsApp, SMS, Slack, phone.
-
-</td>
-<td width="50%" valign="top">
-
-### Yours to run and extend
-
-Apache-2.0, one Docker image, on PyPI. A tool, step, guardrail or channel is one decorated Python function or class,
-or an MCP server; so is each part of knowledge search.
-
-</td>
-</tr>
-</table>
-
-**A good fit** for support triage, bookings, intake forms and surveys, with many bots on one self-hosted runtime.
-**Not a fit** for a free-form assistant, multi-agent research, or anything that needs stable APIs today
-([comparison](#how-keelchat-compares)). [Features](docs/FEATURES.md) has the full list.
-
 ## How it works
 
 Every message goes through three stages. The model reads and phrases; the decisions in between are code.
@@ -261,7 +179,7 @@ handoff: {when: [user_request, max_reasks]}
 ```
 
 Paste either one into the console's editor and press **Build & try**, or send it to the API with `POST /v1/agents`
-([walkthrough](docs/DEVELOPER_GUIDE.md#one-conversation-end-to-end)). You never have to write this by hand: Compose
+([what happens to each message](docs/ARCHITECTURE.md#3-life-of-a-message)). You never have to write this by hand: Compose
 and the demo write it from plain English. [The policy language](docs/POLICY_LANGUAGE.md) lists every key;
 [examples](examples) has bots for bookings, surveys, hiring and data questions.
 
@@ -325,6 +243,12 @@ Type hints become the schema; the docstring is what the model reads. Load its pa
 `uv run keelchat new package my_caps` writes a starter package with a tool, a step, a guardrail and a passing test.
 [Adding a capability](docs/ADDING_A_CAPABILITY.md) has the detail.
 
+### Or plug in an MCP server
+
+`KEELCHAT_MCP_SERVERS="time=uvx mcp-server-time"` registers every tool the server exposes as `time.<tool>`: allow one
+with `tools:`, or make it a step with `- now: {node: tool_step, tool: time.get_current_time, ask: [timezone]}`.
+Keys and public servers: [Adding a capability](docs/ADDING_A_CAPABILITY.md#mcp-server).
+
 ## Test it
 
 ```bash
@@ -365,18 +289,6 @@ Claude drafts the policy, tries a few conversations and shows you the result bef
 
 [Use with Claude](docs/FEATURES.md#use-with-claude) has the setup.
 
-## How keelchat compares
-
-| | **keelchat** | **Parlant** | **Rasa** | **LangGraph** | **Botpress** |
-|---|---|---|---|---|---|
-| You write | One YAML file per bot, or plain English | Python guidelines and journeys | YAML flows and Python actions | Python graph code | Visual flows |
-| Who decides the next step | Code, from the policy | The model, steered by matched guidelines | Code flows | Your code | Flows plus model nodes |
-| Limits, guardrails, handoff | Built in, counted in code | Built in | Built in | You build them | Platform features |
-| Open source | Apache-2.0 | Apache-2.0 | Pro is commercial; open source is in maintenance | MIT | Hosted; SDK is MIT |
-| Maturity | Alpha | Active | Mature | Mature | Mature |
-
-[How keelchat compares](docs/COMPARISON.md) has the detail and sources.
-
 ## Docs
 
 | To… | Read |
@@ -389,6 +301,7 @@ Claude drafts the policy, tries a few conversations and shows you the result bef
 | test and measure quality | [Evals](docs/EVALS.md) |
 | look up the CLI, API, settings, deployment | [Reference](docs/REFERENCE.md) |
 | understand the runtime | [Architecture](docs/ARCHITECTURE.md) |
+| see how it compares with Parlant, Rasa, LangGraph, Botpress | [Comparison](docs/COMPARISON.md) |
 
 ## Contributing
 

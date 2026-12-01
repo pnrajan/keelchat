@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from keelchat.analytics.models import AnalysisResult
 from keelchat.capabilities.nodes.common import repairs, tool_failed
 from keelchat.capabilities.tools import ANALYTICS_REPAIRS
 from keelchat.datasets.models import StructuredRef
@@ -20,15 +21,14 @@ class AnalyticsConfig(CapabilityConfig):
     dataset: StructuredRef
 
 
-def reply_text(result: dict[str, Any]) -> str:
-    """Summary plus the top recommendations. Generated text only; the full result travels as a detail item."""
-    if result.get("status") == "failed":
+def reply_text(result: AnalysisResult) -> str:
+    """Summary plus the top recommendations. The rows are the result's items; the full result is a turn fact."""
+    if result.status == "failed":
         return "I couldn't analyse that. Could you rephrase the question or narrow it down?"
-    lines = [result.get("summary") or "I couldn't find an answer in this data."]
-    recs = result.get("recommendations") or []
-    if recs:
+    lines = [result.summary or "I couldn't find an answer in this data."]
+    if result.recommendations:
         lines.append("Recommendations:")
-        lines += [f"{i}. {r['action']}" for i, r in enumerate(recs[:TOP_RECOMMENDATIONS], 1)]
+        lines += [f"{i}. {r.action}" for i, r in enumerate(result.recommendations[:TOP_RECOMMENDATIONS], 1)]
     return "\n".join(lines)
 
 
@@ -49,9 +49,8 @@ class Analytics(Node[AnalyticsConfig]):
         if not res.ok:
             tool_failed(ctx, "analytics_query", res.error_kind)
             return NodeResult("I can't analyse the data right now. Please try again in a moment.")
-        result: dict[str, Any] = dict(res.data or {})
-        resolved = (result.get("input") or {}).get("resolved_question") or ctx.text
-        sql = (result.get("data") or {}).get("sql") or ""
-        outputs = {HISTORY: [*history, {"question": resolved, "sql": sql}][-HISTORY_TURNS:]} if sql else {}
-        item = {"type": "analysis_result", "detail": True, "title": resolved, "result": result}
-        return NodeResult(reply_text(result), items=[item], outputs=outputs)
+        result = AnalysisResult.model_validate(res.data)
+        resolved = result.input.resolved_question or ctx.text
+        outputs = {HISTORY: [*history, {"question": resolved, "sql": result.data.sql}][-HISTORY_TURNS:]} if result.data.sql else {}
+        ctx.facts.analysis = result
+        return NodeResult(reply_text(result), items=result.items(), outputs=outputs)

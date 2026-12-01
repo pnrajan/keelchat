@@ -89,6 +89,9 @@ The planner only reads: it never runs an action, never completes a step and neve
 turn are capped by `limits.planner_calls`, counted in code. `mode` can also be set per step
 (`- job_search: {mode: adaptive}`).
 
+Tools come from Python, a tenant's HTTP endpoint or an MCP server. Any tool runs as a flow step with
+[`tool_step`](POLICY_LANGUAGE.md#tool_step-settings).
+
 ## Remember things between conversations
 
 ```yaml
@@ -168,6 +171,11 @@ Register a structured dataset (CSV or Parquet files) and add an `analytics` step
 in-memory DuckDB, and statistics code runs in a sandbox with no network (`KEELCHAT_SANDBOX=local` or `agentcore`). Each
 answer is planned, checked and verified before it is shown; one that fails is marked partial. See
 [`examples/sales_analyst.yaml`](../examples/sales_analyst.yaml).
+
+The result rides along with the reply as a typed table, and code picks the chart its shape allows (a date and a
+number draw a line, a short text column and a number draw bars, two numbers draw points). The console and the website
+widget draw it with Vega-Lite; SMS, Slack and WhatsApp show the first rows as text. The model phrases the sentence
+next to it and cannot change a figure.
 
 ## Test a bot
 

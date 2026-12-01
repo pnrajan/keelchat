@@ -78,7 +78,7 @@ charter text, which every prompt receives.
      `StepGraph`, runs the node, chains completed steps in the same turn, answers an enquiry alongside an answer, and
      runs the planner for `needs_multi_step` enquiries in adaptive mode. Completed sessions turn edits into follow-up
      records.
-   - **Nodes** (`greet_consent`, `job_search`, `form_fill`, `knowledge`, `analytics`, `survey`, `conversation_survey`,
+   - **Nodes** (`greet_consent`, `job_search`, `form_fill`, `knowledge`, `analytics`, `survey`, `conversation_survey`, `tool_step`,
      `handoff`, `exit`) ask one question at a time, validate
      answers with the model, confirm prefilled or remembered values, and reach tools only through the **Tool Gateway**
      (allow list, timeouts, retries, circuit breaker, sensitive-value scrub). Actions (`submit_application`) run only
@@ -87,6 +87,10 @@ charter text, which every prompt receives.
    fact check and the step's verifier. **Output guardrails** run with step context (`pii` always on; allowed PII per
    field). The **Response Generator** renders in the session language (tool text marked `translate=False` stays as
    posted). The **channel stage** splits or formats the reply for the channel's limits.
+   A reply is channel-neutral: `text` plus typed `items` (`keelchat/runtime/items.py`: a `Table`, whose chart hint code picks from
+   the column types, or a `Listing`), and `facts` about the turn for the console (handoff ticket, resume token, plan,
+   verification, analysis). A channel renders an item its own way or shows `item.text()`; it never renders facts.
+
 6. **After the reply is composed** the state is saved with optimistic versioning, the reply is handed to the channel,
    and the **memory writer** runs as a background
    task: typed JSON-schema extraction per policy field, `from` fields copy validated answers, sensitive fields need
@@ -205,6 +209,12 @@ in-process stores and fake backends for tools that have no URL.
   Vendor error text is logged, never shown to the user.
 - Structured JSON logs carry `session_id`, `turn_id`, `policy_hash`, `stage`, `latency_ms`; user text is logged only
   after PII redaction and sensitive memory values are never logged.
+- Delivery guarantees, stated plainly: a turn is at-most-once per `channel_message_id`, but the duplicate check is not
+  atomic with the save, so a crash between the save and `mark_seen` can run a redelivered message twice. State is
+  saved before the reply is sent; a `VersionConflict` on save is a 409 with no retry, after any tool or action side
+  effects. HTTP callers get the reply in the response body; a WhatsApp send failure is logged and lost (no outbox).
+  Memory writes are best-effort background tasks, drained at shutdown, with no retry. Nothing is exactly-once across
+  external systems.
 
 ## 8. Testing and evaluation
 

@@ -10,13 +10,14 @@ lets a model end the conversation: a required question that can't be answered af
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
 from keelchat.capabilities.nodes.common import affirm, affirm_failed, answers_for
 from keelchat.capabilities.nodes.survey_answers import (
     Capture,
+    QuestionKind,
     SurveyQuestion,
     canonical_form,
     check_conditions,
@@ -29,6 +30,7 @@ from keelchat.capabilities.nodes.survey_answers import (
 from keelchat.logging import get_logger
 from keelchat.registry.core import CapabilityConfig, Node, NodeResult, node
 from keelchat.runtime.context import TurnContext
+from keelchat.runtime.items import Entry, Item, Listing
 from keelchat.runtime.llm import LLMRequest, untrusted
 from keelchat.state.models import SurveyResponse
 
@@ -83,8 +85,12 @@ class SurveyConfig(CapabilityConfig):
         return self
 
 
-def _options_block(q: SurveyQuestion) -> list[dict[str, Any]]:
-    return [{"type": "choice", "option": letter(i), "key": o.key, "title": o.label} for i, o in enumerate(q.options)]
+def _options_block(q: SurveyQuestion) -> list[Item]:
+    """The question's options as one selectable listing, picked by letter; nothing for an open question."""
+    if not q.options:
+        return []
+    select: Literal["one", "many"] = "many" if q.kind is QuestionKind.multi_choice else "one"
+    return [Listing(entries=[Entry(key=letter(i), label=o.label) for i, o in enumerate(q.options)], select=select)]
 
 
 async def store_response(ctx: TurnContext, done: dict[str, Any]) -> None:

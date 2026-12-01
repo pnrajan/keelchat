@@ -40,7 +40,7 @@ async def test_a_planned_reply_follows_the_rule_that_matched() -> None:
     await say(rt, s.id, "hi")
     await say(rt, s.id, "yes")
     r = await say(rt, s.id, "my blender arrived broken")
-    (thought,) = [x for x in r.outbound.items if x["type"] == "reasoning"]
+    thought = r.outbound.facts.reasoning.model_dump()
     assert r.rules == ["damaged_item"] and thought["rules"] == ["damaged_item"] and thought["plan"] and thought["need"]
     assert "replace" in r.outbound.text.lower(), r.outbound.text  # what the rule's `then` asks for
     assert "?" in r.outbound.text  # and the open question (the order number) is still asked

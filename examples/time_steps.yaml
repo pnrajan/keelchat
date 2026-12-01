@@ -1,0 +1,22 @@
+# Two public MCP tools as flow steps, no code. Start with
+#   KEELCHAT_MCP_SERVERS="time=uvx mcp-server-time"
+# Step one asks for a time zone and looks up the time there; step two reads that zone from the first result and
+# converts a time the user gives into another zone.
+agent: time-steps
+charter: >
+  Tell people the current time in a time zone, then convert a time from that zone to another.
+  Out of scope: anything else.
+flow:
+  - now:
+      node: tool_step
+      tool: time.get_current_time
+      ask: [{name: timezone, ask: "Which time zone are you in? An IANA name like Europe/London works best.", expect: "an IANA time zone name such as Asia/Tokyo"}]
+      closing: Tell them the current time and date there, in a sentence.
+  - convert:
+      node: tool_step
+      tool: time.convert_time
+      args: {source_timezone: $get_current_time.timezone}
+      ask:
+        - {name: time, ask: "What time there should I convert? Use 24-hour HH:MM.", expect: "a time in 24-hour HH:MM form"}
+        - {name: target_timezone, ask: "To which time zone?", expect: "an IANA time zone name such as America/New_York"}
+      closing: Give the converted time and the difference between the two zones.

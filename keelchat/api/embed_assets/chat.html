@@ -8,7 +8,7 @@
 <script id="config" type="application/json">__CONFIG__</script>
 <style>
 /* One chat page for the widget (inside an iframe on a customer's site) and the installable app (full screen).
-   Monochrome, system fonts only: nothing loads from a third party. */
+   Monochrome, system fonts only: nothing loads from a third party (the chart module comes from this host). */
 :root {
   --bg: #ffffff; --surface: #f4f5f5; --line: #e4e6e6; --ink: #0b0c0c; --muted: #5d6464; --user: #0b0c0c; --user-ink: #ffffff; --err: #b42318;
   color-scheme: light; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -29,6 +29,15 @@ main { flex: 1; overflow-y: auto; padding: 16px max(16px, env(safe-area-inset-ri
 .msg { max-width: 84%; padding: 9px 13px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.user { align-self: flex-end; background: var(--user); color: var(--user-ink); border-bottom-right-radius: 4px; }
 .msg.agent { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.item { white-space: normal; max-width: 92%; min-width: min(100%, 420px); font-size: 13px; display: flex; flex-direction: column; gap: 6px; --accent: var(--ink); }
+.item-title { font-size: 11.5px; color: var(--muted); }
+.msg.item .scroll { overflow-x: auto; } .msg.item table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.msg.item th, .msg.item td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.msg.item th { font-weight: 600; color: var(--muted); font-size: 11.5px; } .msg.item .num { text-align: right; }
+.msg.item .chart { width: 100%; min-width: 240px; } .msg.item .chart .vega-embed { width: 100%; } .msg.item .chart summary { display: none; }
+.msg.item ol { margin: 0; padding-left: 20px; } .msg.item ol.keyed { list-style: none; padding-left: 0; } .msg.item li { margin: 2px 0; } .msg.item .muted { color: var(--muted); }
+.msg.item li button { font: inherit; text-align: left; padding: 3px 8px; border: 1px solid var(--ink); color: var(--ink); background: transparent; border-radius: 6px; cursor: pointer; }
+.msg.item li button:hover { background: var(--ink); color: var(--bg); }
 .msg.note { align-self: center; background: transparent; color: var(--muted); font-size: 13px; text-align: center; }
 .msg.error { color: var(--err); }
 .typing { align-self: flex-start; display: inline-flex; gap: 4px; padding: 13px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; border-bottom-left-radius: 4px; }
@@ -91,6 +100,41 @@ form { display: flex; gap: 8px; padding: 10px max(12px, env(safe-area-inset-righ
     const el = document.createElement("div"); el.className = "msg " + cls; el.textContent = body; log.appendChild(el);
     log.scrollTop = log.scrollHeight; return el;
   }
+  // A reply's items (see keelchat/runtime/items.py): a table, drawn as a chart too when it carries one, or a listing
+  // whose selectable entries are buttons that send the entry's key or number, as a text channel would ask for.
+  const cell = (v) => v === null ? "" : typeof v === "number" ? v.toLocaleString() : String(v);
+  function show(items) {
+    for (const it of items || []) {
+      const el = document.createElement("div"); el.className = "msg agent item"; log.appendChild(el);
+      if (it.kind === "table") {
+        const t = document.createElement("div"); t.className = "item-title"; t.textContent = `${it.title} · ${it.row_count.toLocaleString()} rows`; el.appendChild(t);
+        if (it.chart) { const c = document.createElement("div"); c.className = "chart"; el.appendChild(c); chart(c, it); }
+        const num = new Set(it.columns.filter((c) => c.type === "number").map((c) => c.name));
+        const wrap = document.createElement("div"); wrap.className = "scroll"; const table = document.createElement("table");
+        const head = table.createTHead().insertRow(); for (const c of it.columns) { const th = document.createElement("th"); th.textContent = c.name; if (num.has(c.name)) th.className = "num"; head.appendChild(th); }
+        const body = table.createTBody(); for (const r of it.rows) { const tr = body.insertRow(); r.forEach((v, j) => { const td = tr.insertCell(); td.textContent = cell(v); if (num.has(it.columns[j].name)) td.className = "num"; }); }
+        wrap.appendChild(table); el.appendChild(wrap);
+      } else {
+        if (it.title) { const t = document.createElement("div"); t.className = "item-title"; t.textContent = it.title; el.appendChild(t); }
+        const ol = document.createElement("ol"); if (it.entries.some((e) => e.key)) ol.className = "keyed"; el.appendChild(ol);
+        it.entries.forEach((e, i) => {
+          const li = ol.appendChild(document.createElement("li")); const key = e.key ?? String(i + 1);
+          const label = e.url ? Object.assign(document.createElement("a"), { href: e.url, target: "_blank", rel: "noreferrer", textContent: e.label }) : document.createTextNode(e.label);
+          const body = document.createElement("span"); body.appendChild(label); if (e.detail) body.appendChild(Object.assign(document.createElement("span"), { className: "muted", textContent: " — " + e.detail }));
+          if (it.select === "none") li.appendChild(body);
+          else { const b = document.createElement("button"); b.type = "button"; b.textContent = e.key ? `(${e.key}) ` : ""; b.appendChild(body); b.addEventListener("click", () => submit(key)); li.appendChild(b); }
+        });
+      }
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+  // The chart module is built by the console (frontend/dist/chart.js) and served by this host; nothing from a third
+  // party. Without it the table alone is shown.
+  let chartLib = null;
+  function chart(el, table) {
+    chartLib ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/console/chart.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    chartLib.then(() => window.keelchatChart.draw(el, table)).catch(() => el.remove());
+  }
   async function api(path, body, token) {
     const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
     const data = await r.json().catch(() => ({}));
@@ -114,7 +158,7 @@ form { display: flex; gap: 8px; padding: 10px max(12px, env(safe-area-inset-righ
     try {
       const s = await ensure();
       const r = await api(`/v1/public/sessions/${s.id}/turns`, { text: msg, message_id: crypto.randomUUID?.(), speak: voiceMode }, s.token);
-      typing.remove(); add("agent", r.text); if (voiceMode) play(r);
+      typing.remove(); add("agent", r.text); show(r.items); if (voiceMode) play(r);
       if (r.end_of_conversation) { add("note", "This conversation has ended. Send a message to start a new one."); session = null; try { sessionStorage.removeItem(skey); } catch {} }
     } catch (e) {
       typing.remove(); add("agent error", e.message);

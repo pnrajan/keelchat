@@ -6,9 +6,14 @@ from dataclasses import dataclass
 from dataclasses import field as dc_field
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel, ConfigDict
+
+from keelchat.analytics.models import AnalysisResult
 from keelchat.policy.compiler import CompiledPolicy
 from keelchat.policy.models import Rule
+from keelchat.reasoning import Verification
 from keelchat.registry.core import GuardContext, NodeResult
+from keelchat.runtime.items import ITEMS, Item, Thought
 from keelchat.state.models import AuditEvent, AuditKind, MemoryRecord, SessionState, new_id
 from keelchat.state.store import HandoffStore, MemoryStore, ResponseStore
 
@@ -29,15 +34,50 @@ class InboundMessage:
     action: str | None = None
 
 
+class TurnFacts(BaseModel):
+    """About the turn, for the console and the API: a channel never renders these."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    handoff_ticket: str | None = None
+    handoff_reason: str | None = None
+    resume_token: str | None = None
+    reasoning: Thought | None = None
+    verification: Verification | None = None
+    analysis: AnalysisResult | None = None
+
+
 @dataclass
 class OutboundMessage:
-    """Channel-neutral: text plus structured items. Knows no channel limits."""
+    """Channel-neutral: text plus typed items the channel renders or says. Knows no channel limits."""
 
     text: str
     language: str = "en"
-    items: list[dict[str, Any]] = dc_field(default_factory=list)
+    items: list[Item] = dc_field(default_factory=list)
     end_of_conversation: bool = False
     exit_reason: str | None = None
+    facts: TurnFacts = dc_field(default_factory=TurnFacts)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "text": self.text,
+            "language": self.language,
+            "items": [i.model_dump(mode="json") for i in self.items],
+            "end_of_conversation": self.end_of_conversation,
+            "exit_reason": self.exit_reason,
+            "facts": self.facts.model_dump(mode="json"),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> OutboundMessage:
+        return cls(
+            d["text"],
+            language=d.get("language", "en"),
+            items=ITEMS.validate_python(d.get("items") or []),
+            end_of_conversation=bool(d.get("end_of_conversation")),
+            exit_reason=d.get("exit_reason"),
+            facts=TurnFacts.model_validate(d.get("facts") or {}),
+        )
 
 
 @dataclass
@@ -117,6 +157,8 @@ class TurnContext:
     system_prompt: str = ""
     verdict: AnswerVerdict | None = None
     route: str | None = None
+    #: the flow step the node now acting runs for (its name in the policy; the orchestrator sets it)
+    step: str | None = None
     reask: bool = False
     planner_detour: bool = False
     node_result: NodeResult | None = None
@@ -132,6 +174,8 @@ class TurnContext:
     llm_calls: int = 0
     tool_calls: int = 0
     exit_reason: str | None = None
+    #: what this turn established for the console and the API (a handoff ticket, a plan, an analysis); nodes set them
+    facts: TurnFacts = dc_field(default_factory=TurnFacts)
     #: validated FormFill answers this turn (field → value) for the memory writer
     validated_answers: dict[str, Any] = dc_field(default_factory=dict)
     #: the policy rules that matched this turn (after `overrides`), in policy order
@@ -179,7 +223,7 @@ class TurnContext:
             )
         )
 
-    def reply(self, text: str, *, goal: str = "", items: list[dict[str, Any]] | None = None) -> None:
+    def reply(self, text: str, *, goal: str = "", items: list[Item] | None = None) -> None:
         self.node_result = NodeResult(text=text, goal=goal, items=items or [])
 
     def short_circuit_with(self, text: str, note: str = "") -> None:

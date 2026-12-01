@@ -5,17 +5,18 @@ import yaml
 from keelchat.channels import CHANNELS
 from keelchat.channels.base import split_text
 from keelchat.runtime.context import OutboundMessage
+from keelchat.runtime.items import Listing
 from keelchat.sim.harness import run_script
 from tests.conftest import ROOT
 
 LONG = " ".join(f"word{i}" for i in range(120))
-ITEMS = [{"id": "j1", "title": "Backend Engineer", "location": "Austin"}, {"type": "resume_token", "token": "x"}]
+ITEMS = [Listing.from_rows([{"id": "j1", "title": "Backend Engineer", "location": "Austin"}], select="one")]
 
 
 def test_split_and_renderers():
     assert all(len(p) <= 50 for p in split_text(LONG, 50)) and " ".join(split_text(LONG, 50)) == LONG
     web = CHANNELS["web"].render(OutboundMessage(LONG, items=ITEMS, end_of_conversation=True))
-    assert len(web) == 1 and web[0].payload["items"] == ITEMS and web[0].payload["end"]
+    assert len(web) == 1 and web[0].payload["items"] == [ITEMS[0].model_dump(mode="json")] and web[0].payload["end"]
     sms = CHANNELS["sms"].render(OutboundMessage(LONG, items=ITEMS))
     assert len(sms) > 1 and all(len(m.text) <= 160 for m in sms) and sms[0].text.startswith(f"(1/{len(sms)}) ")
     slack = CHANNELS["slack"].render(OutboundMessage("hi", items=ITEMS))

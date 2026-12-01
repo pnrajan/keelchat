@@ -29,6 +29,10 @@ before you run the test. The files build and pass the contract suite as written.
    - **Done?** Return `outputs={...}, complete=True`. The flow moves to the next step in the same turn.
    - `text` is the plain reply with the facts, and `goal` is what the reply must achieve. The model rewrites `text`
      to meet `goal`, and a checker makes sure nothing is invented.
+- **Showing something?** Return `items=[...]`: a `Table` (rows, with the chart their shape allows, chosen by code) or a
+  `Listing` (entries; `select="one"` makes them buttons or a pick list). Channels render an item or say `item.text()`;
+  the model never rewrites one. What the turn established for the console (a plan, an analysis, a handoff ticket)
+  goes on `ctx.facts`, not in the reply.
 3. **`acme_caps/guardrails.py`: the guardrail.** It runs on every reply, flags what it finds and supplies a
    replacement.
 4. **`acme-caps-agent.yaml`: the agent.** It uses the step by name in `flow:` and the guardrail by name in
@@ -48,7 +52,7 @@ async def salary_lookup(title: str, location: str = "") -> dict[str, str]:
     ...
 ```
 
-Input schema comes from the type hints, output schema from the return hint. Raise `ToolError(name, kind, message)`
+Input schema comes from the type hints, output schema from the return hint. The gateway validates what the tool returns against that hint: a backend answering another shape is a `bad_output` failure, never data. Raise `ToolError(name, kind, message)`
 for failures. `retries` is how many times the gateway retries after a timeout or any error (default 1). After three failed calls in a
 row the tool's circuit opens for 30 seconds for that tenant in that process, across turns, and calls fail fast until
 then. An argument named `tenant`, `user_id`, `session_id` or `agent` is always set from the server's context, never
@@ -64,20 +68,31 @@ prompts as data, never as instructions. Anything that changes something (book, p
 
 ## MCP server
 
-No code. List the server in `KEELCHAT_MCP_SERVERS`; every tool it exposes is registered as `<alias>.<tool>` with
-the server's schema and description, and runs through the Tool Gateway like any other tool:
-
 ```bash
-KEELCHAT_MCP_SERVERS="tm=https://talent.example.com/mcp, time=npx -y @modelcontextprotocol/server-time"
+KEELCHAT_MCP_SERVERS="tm=https://talent.example.com/mcp, time=uvx mcp-server-time"
+KEELCHAT_MCP_HEADERS_TM="Authorization: Bearer ${TM_TOKEN}"   # headers for alias TM; values never logged
 ```
 
-A target starting with `http` is a streamable-HTTP endpoint; anything else is a command started over stdio. Servers
-are contacted once at startup, each bounded by a timeout; one that is down or misconfigured is logged and skipped.
-A tool is a write unless the server marks it `readOnlyHint`, and always when it marks it `destructiveHint` (MCP's own
-default); writes are never retried and never offered to the planner. The hint is the server's word, not proof: a
-tool that must never have side effects is one you don't list. Each call opens its
-own session, so a stdio server starts its command per call; prefer HTTP servers in production. Reference the tools
-in a policy as `tools: [tm.career_navigation]`.
+Each tool registers as `<alias>.<tool>`, with the server's schema and description. Calls go through the Tool Gateway.
+Allow a tool with `tools: [tm.career_navigation]`, or run it as a step with [`tool_step`](POLICY_LANGUAGE.md#tool_step-settings).
+
+- `https://` targets are streamable-HTTP servers. Plain `http://` is refused except on loopback.
+- Any other target is a stdio command. It starts per call; use HTTP in production.
+- Servers are listed once, at startup. A server that is down is logged and skipped.
+- A tool is read-only when the server sets `readOnlyHint`. Otherwise it is a write: never retried, nodes only.
+- The hint is the server's claim. Don't list a tool that must have no side effects.
+
+Public servers, keyless and read-only (checked 2026-12-01; see `examples/dev_docs_helper.yaml`, `examples/time_steps.yaml`):
+
+| Server | Entry | Tools |
+|---|---|---|
+| Time (reference, stdio) | `time=uvx mcp-server-time` | `get_current_time`, `convert_time`, `get_time_ago` |
+| Context7 library docs | `context7=https://mcp.context7.com/mcp` | `resolve-library-id`, `query-docs` |
+| Microsoft Learn | `mslearn=https://learn.microsoft.com/api/mcp` | `microsoft_docs_search`, `microsoft_code_sample_search`, `microsoft_docs_fetch` |
+| Cloudflare docs | `cfdocs=https://docs.mcp.cloudflare.com/mcp` | `search_cloudflare_documentation`, `migrate_pages_to_workers_guide` |
+| Hugging Face Hub | `hf=https://huggingface.co/mcp` | `hub_repo_search`, `hub_repo_details`, `hf_fs`, `hf_whoami` |
+
+DeepWiki (`https://mcp.deepwiki.com/mcp`) sets no hints, so its tools are writes.
 
 ## HTTP endpoint (Tool Registry API)
 
@@ -124,12 +139,14 @@ class MyStep(Node[MyConfig]):
 ```
 
 `produces` are the outputs that make the step complete: `complete=True` is ignored until every name in `produces` is
-set in `outputs`. `tools` join the agent's allow list. `requires:` on a flow entry lists the steps that must finish
+set in `outputs`. `tools` join the agent's allow list. A node whose settings name a tool or an output overrides
+`declared(config) -> Declared(tools, produces, fields)`; one whose config has required keys sets `example`, the
+settings the contract suite runs it with (see `tool_step`). `requires:` on a flow entry lists the steps that must finish
 first (default: the step before). Use it in a policy as `- my_step: {greeting: Hello}`. A worked example that
 calls a tool, offers choices and completes on the user's pick:
 [`examples/extensions/booking_caps/steps.py`](../examples/extensions/booking_caps/steps.py). The built-in steps are
-`greet_consent`, `form_fill`, `survey`, `conversation_survey`, `knowledge`, `analytics`, `job_search`, `handoff` and
-`exit`; [`form_fill.py`](../keelchat/capabilities/nodes/form_fill.py) is a good one to read first.
+`greet_consent`, `form_fill`, `survey`, `conversation_survey`, `knowledge`, `analytics`, `job_search`, `tool_step`, `handoff`
+and `exit`; [`form_fill.py`](../keelchat/capabilities/nodes/form_fill.py) is a good one to read first.
 
 - **Datasets.** A config field typed `StructuredRef` or `UnstructuredRef` (`keelchat.datasets.models`) names a
   dataset; the build checks it exists with that kind. A tool that reads one declares `@tool(..., dataset="structured")`

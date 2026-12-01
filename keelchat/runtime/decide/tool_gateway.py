@@ -12,9 +12,10 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from dataclasses import field as dc_field
+from functools import cache
 from typing import Any
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from keelchat.capabilities.tools import ToolError
 from keelchat.datasets.models import Dataset
@@ -90,6 +91,11 @@ def to_plain(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: to_plain(v) for k, v in data.items()}
     return data
+
+
+@cache
+def _adapter(return_type: Any) -> TypeAdapter[Any]:
+    return TypeAdapter(return_type)
 
 
 def scrub(args: dict[str, Any], sensitive: set[str]) -> dict[str, Any]:
@@ -214,11 +220,27 @@ class ToolGateway:
         for attempt in range(spec.retries + 1):
             attempts = attempt + 1
             try:
-                data = await asyncio.wait_for(impl(**validated), timeout=timeout)
+                data = to_plain(await asyncio.wait_for(impl(**validated), timeout=timeout))
                 b.failures = 0
                 ms = (time.perf_counter() - t0) * 1000
+                if spec.return_type is not Any:  # output must be what the tool declares; a wrong shape is a failure, not data
+                    try:
+                        data = to_plain(_adapter(spec.return_type).validate_python(data))
+                    except ValidationError as e:
+                        log.error(
+                            "tool output does not match its return type", tool=name, errors=e.error_count(), first=".".join(map(str, e.errors()[0]["loc"]))
+                        )
+                        return ToolResult(
+                            name,
+                            False,
+                            error="output did not match the tool's schema",
+                            error_kind="bad_output",
+                            attempts=attempts,
+                            ms=ms,
+                            translate=spec.translate,
+                        )
                 log.info("tool ok", tool=name, attempts=attempts, tool_ms=round(ms, 2))
-                return ToolResult(name, True, data=to_plain(data), attempts=attempts, ms=ms, translate=spec.translate)
+                return ToolResult(name, True, data=data, attempts=attempts, ms=ms, translate=spec.translate)
             except TimeoutError:
                 last = ("timeout", f"timed out after {timeout}s")
             except ToolError as e:

@@ -66,6 +66,17 @@ def policy_json_schema() -> dict[str, Any]:
     defs: dict[str, Any] = {}
     duration = TypeAdapter(Duration).json_schema()
     steps = [_step_schema(n, defs) for n in REGISTRY.node_names()]
+    named = {  # `- find_customer: {node: tool_step, ...}`: a step with its own name; the node's settings are checked at build
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 1,
+        "additionalProperties": {
+            "type": "object",
+            "properties": {"node": {"enum": REGISTRY.node_names(), "description": "the step this entry runs, when the entry's name is its own"}},
+            "required": ["node"],
+        },
+        "description": "a step with its own name, running the node it names (so a flow can use one node twice); no title: the console lists steps by title",
+    }
     memory = _model_schema(MemoryField, defs)
     memory["properties"]["half_life"] = {"anyOf": [duration, {"type": "null"}]}
     memory["properties"]["type"] = {"description": "string, integer, number, boolean, email, a|b|c choices, list[...]"}
@@ -88,7 +99,7 @@ def policy_json_schema() -> dict[str, Any]:
             "charter": {"type": "string", "minLength": 1, "description": "what the agent does, its tone and what is out of scope"},
             "languages": {"type": "array", "items": {"type": "string"}, "minItems": 1, "default": ["en"]},
             "tools": {"type": "array", "items": {"enum": REGISTRY.tool_names()}, "description": "extra tools; flow steps bring their own"},
-            "flow": {"type": "array", "description": "the steps, in order", "items": {"oneOf": [{"enum": REGISTRY.node_names()}, *steps]}},
+            "flow": {"type": "array", "description": "the steps, in order", "items": {"oneOf": [{"enum": REGISTRY.node_names()}, *steps, named]}},
             "guardrails": {
                 "type": "object",
                 "additionalProperties": False,

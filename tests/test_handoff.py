@@ -48,7 +48,7 @@ async def test_asking_for_a_person_lands_in_the_inbox_and_later_messages_join_it
     (h,) = await rt.handoffs.list("default", status="open")
     assert h.reason == "user_request" and h.session_id == s.id and h.agent == "hiring-agent" and h.fields["role"]
     assert h.transcript[-1].role == "user" and h.transcript[-1].text == "Can I talk to a human please?"
-    assert {"type": "handoff", "ticket_id": h.id, "reason": "user_request"} in r.outbound.items
+    assert (r.outbound.facts.handoff_ticket, r.outbound.facts.handoff_reason) == (h.id, "user_request")
     r = await say(rt, s.id, "My name is Jane, I'm still here")
     h = await rt.handoffs.get("default", h.id)
     assert h is not None and h.transcript[-1].text == "My name is Jane, I'm still here"

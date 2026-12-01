@@ -13,6 +13,7 @@ from keelchat.registry.core import Evidence, Issue, NodeResult
 from keelchat.runtime.context import TurnContext
 from keelchat.runtime.decide import rules
 from keelchat.runtime.decide.checks import internal_names, run_checks
+from keelchat.runtime.items import Item, Listing
 from keelchat.runtime.llm import LLMError, LLMRequest, untrusted
 
 log = get_logger("planner")
@@ -186,7 +187,7 @@ async def _plan_loop(ctx: TurnContext) -> NodeResult:
     #: correctable rejections per tool this turn; at the budget the tool is dropped (counted in code, never by the model)
     corrections: dict[str, int] = {}
     history: list[dict[str, Any]] = []
-    verbatim: list[dict[str, Any]] = []
+    verbatim: list[Item] = []
     seen: set[str] = set()
     attempt = 0
     #: the verifier's last word on a draft, fed back to the planner on the next step; and the last grounded draft,
@@ -255,8 +256,8 @@ async def _plan_loop(ctx: TurnContext) -> NodeResult:
                     log.warning("tool dropped for this turn after wrong calls", tool=name, corrections=d.tool_corrections)
                 else:
                     log.info("tool call rejected; correcting", tool=name, kind=res.error_kind, correction=corrections[name])
-            if res.ok and not res.translate and isinstance(res.data, list):
-                verbatim.extend(x for x in res.data if isinstance(x, dict))
+            if res.ok and not res.translate and isinstance(res.data, list) and (rows := [x for x in res.data if isinstance(x, dict)]):
+                verbatim.append(Listing.from_rows(rows))
             log.info("planner step", step=step, tool=name, ok=res.ok, kind=res.error_kind)
             continue
         attempt += 1

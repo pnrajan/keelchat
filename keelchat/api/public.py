@@ -354,7 +354,7 @@ def public_router(
         payload = CHANNELS["web"].payload_from_text(text, st.user_id, message_id)
         r = await rt.turn_from_payload(session_id, payload)
         out = r.outbound
-        items = [i for i in out.items if not i.get("detail")]  # analysis and verification detail is for the console
+        items = [i.model_dump(mode="json") for i in out.items]  # the turn's facts (analysis, verification) are for the console
         body: dict[str, Any] = {"text": out.text, "items": items, "end_of_conversation": out.end_of_conversation, "exit_reason": out.exit_reason}
         if speak:
             try:

@@ -90,7 +90,7 @@ async def test_knowledge_service_backs_the_tool(policy_yaml):
     await reach_form(rt, s.id)
     r = await say(rt, s.id, "do you offer dental coverage?")
     assert "dental coverage" in r.outbound.text and "What is your full name?" in r.outbound.text
-    v = next(i for i in r.outbound.items if i["type"] == "verification")["verification"]
+    v = r.outbound.facts.verification.model_dump()
     assert v["passed"] and v["plan"]["method"] and v["checks"] and v["rounds"] >= 1  # planned, checked against the passages
 
 
@@ -107,7 +107,7 @@ async def test_a_knowledge_answer_the_verifier_rejects_is_not_shown(policy_yaml,
     s = await rt.start_session("hiring-agent", "u1")
     await reach_form(rt, s.id)
     r = await say(rt, s.id, "do employees get free lunch?")
-    v = next(i for i in r.outbound.items if i["type"] == "verification")["verification"]
+    v = r.outbound.facts.verification.model_dump()
     assert not v["passed"] and v["rounds"] == 3 and v["issues"]  # the decorator's verify budget: 2 re-dos
     assert "company car" not in r.outbound.text and knowledge.UNVERIFIED in r.outbound.text
 

@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from keelchat.runtime.context import ChannelMessage, InboundMessage, OutboundMessage
+from keelchat.runtime.items import Item
 
 
 def split_text(text: str, limit: int) -> list[str]:
@@ -30,20 +31,9 @@ def split_text(text: str, limit: int) -> list[str]:
     return parts
 
 
-def listable(item: dict[str, Any]) -> bool:
-    """Items a text channel lists. `detail: true` items (a full analysis, say) are for rich clients only."""
-    return item.get("type") != "resume_token" and not item.get("detail")
-
-
-def items_as_text(items: list[dict[str, Any]]) -> str:
-    lines = []
-    for i, it in enumerate(items, 1):
-        if not listable(it):
-            continue
-        label = it.get("title") or it.get("label") or it.get("text") or str(it)
-        extra = f" ({it['location']})" if it.get("location") else ""
-        lines.append(f"{i}. {label}{extra}")
-    return "\n".join(lines)
+def items_as_text(items: list[Item]) -> str:
+    """How a text channel says the items: each one's own `text()`."""
+    return "\n".join(it.text() for it in items)
 
 
 class Channel(ABC):

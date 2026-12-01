@@ -5,6 +5,7 @@ from typing import Any, ClassVar
 from keelchat.capabilities.nodes.common import affirm, affirm_failed, answers_for, tool_failed
 from keelchat.registry.core import EmptyConfig, Node, NodeResult, node
 from keelchat.runtime.context import TurnContext
+from keelchat.runtime.items import Listing
 
 ASK_QUERY = ("role", "What role and location are you looking for?", "A job title and a city or ZIP")
 ASK_LOCATION = ("location", "Where do you want to work (city or ZIP)?", "A city or ZIP")
@@ -52,11 +53,12 @@ class JobSearch(Node[EmptyConfig]):
                 ask=ASK_QUERY,
             )
         where = f" in {location}" if location else ""
+        listing = Listing.from_rows(jobs, select="one")
         return NodeResult(
             f"Here is what I found{where}:\n" + ASK_PICK[1],
             goal=f"Introduce the jobs found{where} (they are listed after your reply), and ask which one interests them.",
-            items=jobs,
-            verbatim=jobs,
+            items=[listing],
+            verbatim=[listing],
             ask=ASK_PICK,
         )
 

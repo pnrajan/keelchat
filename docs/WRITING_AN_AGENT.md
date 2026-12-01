@@ -53,6 +53,12 @@ flow:
 - Steps declare `requires` only when the order is not linear. Reopening a step (an edit) keeps later answers.
 - Everything a user can change later must be a named field; the runtime treats `edit` intents by field name.
 
+### A tool as a step
+
+`- find: {node: tool_step, tool: crm.lookup_customer, ask: [name]}` runs any registered tool as a step. It asks for
+the listed arguments, fills the rest from earlier results, calls, and completes. A write runs only after a yes.
+Several tools in one step need a Python step. Settings: [Policy language](POLICY_LANGUAGE.md#tool_step-settings).
+
 ### Surveys, screening and feedback
 
 The `survey` step asks questions in order and records each answer with how it was captured

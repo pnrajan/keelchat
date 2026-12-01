@@ -1,5 +1,6 @@
 import { Component, lazy, ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import Analysis, { AnalysisResult, latestAnalysis, latestVerification, plural } from "./Analysis";
+import Analysis, { AnalysisResult, latestAnalysis, latestVerification, plural, type Item, type Thought } from "./Analysis";
+import Items from "./Items";
 import { AgentSummary, api, ApiError, BotType, Built, Dataset, SimResult, TurnResponse, ValidationError } from "./api";
 import { ANALYST_POLICY, EXAMPLE_POLICY } from "./example";
 import { appendStep, flowSteps, stepSnippet, type Root } from "./policySchema";
@@ -21,8 +22,7 @@ import Versions from "./Versions";
 const PolicyEditor = lazy(() => import("./PolicyEditor"));  // CodeMirror is most of the bundle: load it on its own
 
 /** a reply's plan (`think: true` steps and high-stakes turns) */
-type Thought = { need: string; unknown: string; plan: string[]; rules: string[]; added_rules: string[] };
-type Msg = { role: "user" | "agent"; text: string; meta?: string[]; analysis?: AnalysisResult | null; error?: boolean; handoff?: string; rules?: string[] };
+type Msg = { role: "user" | "agent"; text: string; items?: Item[]; meta?: string[]; analysis?: AnalysisResult | null; error?: boolean; handoff?: string; rules?: string[] };
 type Tab = "setup" | "analysis" | "trace" | "state" | "rendered" | "metrics" | "versions" | "simulate" | "test" | "review" | "critic" | "handoffs" | "audit";
 // the Inspector's tabs, in four groups: the group row on top, the group's own tabs under it
 const GROUPS: { label: string; tabs: Tab[] }[] = [
@@ -229,14 +229,14 @@ export default function App() {
     setInput("");
     try {
       const r = await api.turn(session.id, text, crypto.randomUUID(), action);
-      const planned = r.outbound.items.some((x) => x.type === "reasoning");
+      const planned = r.outbound.facts.reasoning !== null;
       const meta = [r.route ?? "-", ...(planned ? ["planned"] : []), `${r.llm_calls} model`, `${r.tool_calls} tool`, r.outbound.exit_reason ? `exit: ${r.outbound.exit_reason}` : "", r.rules?.length ? `rules: ${r.rules.join(", ")}` : "", r.errors.length ? `${r.errors.length} errors` : ""].filter(Boolean);
-      const analysis = latestAnalysis(r.outbound.items);
-      const handoff = r.outbound.items.find((x) => x.type === "handoff")?.ticket_id as string | undefined;
-      setMsgs((m) => [...m, { role: "agent", text: r.outbound.text, meta, analysis, handoff, rules: r.rules ?? [] }]);
+      const analysis = latestAnalysis(r.outbound.facts);
+      const handoff = r.outbound.facts.handoff_ticket ?? undefined;
+      setMsgs((m) => [...m, { role: "agent", text: r.outbound.text, items: r.outbound.items, meta, analysis, handoff, rules: r.rules ?? [] }]);
       if (handoff) countHandoffs();
       setLast(r);
-      if (analysis || latestVerification(r.outbound.items)) setTab("analysis");
+      if (analysis || latestVerification(r.outbound.facts)) setTab("analysis");
     } catch (e) {
       setMsgs((m) => [...m, { role: "agent", text: describe(e), error: true }]);
       setBusy(false);
@@ -255,10 +255,10 @@ export default function App() {
     setNotice({ kind: "ok", text: `Deleted ${r.deleted} memory record${r.deleted === 1 ? "" : "s"} for ${userId}.` });
   }
 
-  const analysis = latestAnalysis(last?.outbound.items);
-  const verification = latestVerification(last?.outbound.items);
+  const analysis = latestAnalysis(last?.outbound.facts);
+  const verification = latestVerification(last?.outbound.facts);
   const totalMs = last ? Math.max(1, ...last.trace.filter((t) => !t.skipped).map((t) => t.ms)) : 1;
-  const thought = last?.outbound.items.find((x) => x.type === "reasoning") as Thought | undefined;
+  const thought: Thought | undefined = last?.outbound.facts.reasoning ?? undefined;
   // conversations the Review and Test tabs work on: this test chat (each user message with the reply to it) and the last simulation
   const chatTurns = msgs.flatMap((m, i) => {
     const r = msgs[i + 1];
@@ -434,6 +434,7 @@ export default function App() {
             {msgs.map((m, i) => (
               <div key={i} className={`msg ${m.role}${m.error ? " error" : ""}`}>
                 <div className="bubble">{m.text}</div>
+                {m.items && <Items items={m.items} onPick={(t) => send(t)} />}
                 {m.analysis && (
                   <button className="analysis-chip" onClick={() => setTab("analysis")}>
                     <span className={`badge ${m.analysis.status}`}>{m.analysis.status}</span>
