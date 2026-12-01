@@ -19,20 +19,47 @@ support requests, intake forms, surveys. A bot is **one YAML policy** you can di
 every bot and enforces its steps, limits and handover to a person **in code**. The model reads and phrases; code
 decides.
 
-## Overview
+## Why keelchat
 
-A bot with a job to finish can't just "try its best". Prompt-only bots drift: they skip questions, loop, or promise a
-person and never hand over. keelchat keeps the model for understanding and wording, and puts every decision where you
-can read and test it.
+A customer-facing bot has a job to finish: take the booking, collect the claim, run the survey, answer from the
+manual. Three ways to build one, and each fails the same way.
 
-You write the YAML, or describe the bot in plain English and let keelchat draft it ([Describe it in plain
-English](#describe-it-in-plain-english)). Either way the file is the bot: it is what you test, review and deploy.
+- **A prompt.** "Ask for the order number, then what went wrong, then offer a replacement." The model skips a
+  question when the customer rambles, loops when an answer is odd, and promises a person it cannot fetch. Nothing
+  stops it, because nothing but the prompt knows the rules.
+- **An agent framework.** The model plans, picks tools and decides when it is done. Powerful for research; wrong for a
+  returns desk, where "decided it was done" means a refund went out twice or never.
+- **A classic flow builder.** Every branch drawn by hand. Predictable, and brittle the moment a customer says two
+  things at once or asks a side question.
+
+keelchat keeps the one thing the model is good at, reading and phrasing, and moves everything else into code you can
+read and test:
+
+| Decision | Who makes it |
+|---|---|
+| What to ask next, and whether an answer counts | code, from the policy's steps and `expect` |
+| How many re-asks, digressions, tool retries before giving up | code, counted |
+| Whether to call a tool, and whether a write may happen at all | code; writes run once, after the person confirms |
+| When the chat ends or goes to a person | code, from `handoff` and the step's exit |
+| How the question or answer is worded | the model, then checked: every fact in the plain version must survive |
+
+What that buys you:
+
+- **One file per bot.** The YAML is the bot. Diff it, review it, pin a conversation to the version it started on.
+- **Boring failures.** A tool is down: the step says so and offers a person. A reply invents a figure: the plain
+  version is sent instead. The model is down: the plain version still goes out.
+- **Side effects you can audit.** Every tool call, every decision and every handoff is logged with the session, the
+  turn and the policy hash. "Why did it say that" has an answer.
+- **Swap anything.** Any model provider, any channel, tools from Python, HTTP or MCP servers, without touching a bot.
+
+It is the wrong tool for a free-form assistant or a multi-agent research workflow. If the model should be in charge,
+use an agent framework. If it should follow your rules and you need to prove it did, use keelchat.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pnrajan/keelchat/main/docs/assets/make-a-bot.gif" width="900" alt="In the keelchat console: a dental clinic's booking bot is described in two sentences, keelchat writes it and reads it back in plain words, then a test chat where a patient mentions a knocked-out tooth and the bot hands the chat to a person" />
+  <img src="https://raw.githubusercontent.com/pnrajan/keelchat/main/docs/assets/make-a-bot.gif" width="900" alt="In the keelchat console: a time-zone bot is described in one sentence, keelchat drafts it as two tool steps over a public MCP server, a test chat looks up the time in Tokyo and converts it to London, then the sales analyst answers a revenue question with a bar chart" />
 </p>
 
-Here is the difference it makes. A patient mid-booking writes *"I just knocked a tooth out playing football"*. Replies
+The difference in one exchange. A patient mid-booking writes *"I just knocked a tooth out playing football"*. Replies
 from the dental example bot, before and after [#31](https://github.com/pnrajan/keelchat/pull/31):
 
 | Where the rule lives | What happens |
