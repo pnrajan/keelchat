@@ -13,7 +13,7 @@ auto-discovered registry. If a change conflicts with a rule here, stop and flag 
 ## Done means
 
 - `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` and `uv run mypy` pass.
-- Capability changes also pass `uv run pytest tests/test_registry.py`. Console changes also pass `cd frontend && npm run build`.
+- Capability changes also pass `uv run pytest tests/test_registry.py`. Console changes also pass `cd frontend && npm run build` and `npm run e2e` (Playwright drives the built console; needs a model key).
 - New behaviour has a test. A bug fix has a test that failed before the fix.
 - A new or changed policy key is in `docs/POLICY_LANGUAGE.md`. A changed rule or component is in the doc that owns it.
 - The diff touches only what the request needs. The PR states any assumption you made.

@@ -210,6 +210,10 @@ There is no fake model. Tests, simulations and evals call the provider in `.env`
 
 ### Run modes
 
+`cd frontend && npm run e2e` runs the Playwright suite (`frontend/e2e/`) against the built console on its own API
+(port 8050, fake tools, in-memory stores, the model from `.env`): load, build, chat, switch template, and the live landing page.
+
+
 | Command | What runs | Use it for |
 |---|---|---|
 | `./run.sh` | console (Vite, hot reload), API, Knowledge (indexes `examples/knowledge`), Analytics (registers `examples/data` as `sales`) | everyday development |
