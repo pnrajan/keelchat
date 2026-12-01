@@ -95,6 +95,10 @@ async def test_fixed_arguments_read_earlier_outputs_and_answers_without_a_model_
     ctx.state.outputs.clear()
     r = await ToolStep().act(ctx, cfg)
     assert r.exit_reason == "tool_unavailable" and len(seen) == 1
+    # a reference to a whole result where the tool wants one field: rejected by the gateway, the step stops, no retry offered
+    ctx.state.outputs["customer"] = {"id": {"nested": "c7"}}
+    r = await ToolStep().act(ctx, cfg)
+    assert r.exit_reason == "tool_unavailable" and r.ask is None and len(seen) == 1 and "invalid_args" in ctx.errors[-1]
 
 
 async def test_the_step_asks_for_each_argument_checks_it_and_shows_the_result():

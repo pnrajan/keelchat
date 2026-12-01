@@ -193,9 +193,9 @@ class ToolGateway:
             # only the arguments actually given: omitted ones take the tool's own default, never an explicit null
             validated = spec.input_model.model_validate(scrub(args, self.sensitive_values)).model_dump(exclude_unset=True)
         except ValidationError as e:
-            return ToolResult(
-                name, False, error=f"invalid arguments: {e.error_count()} error(s)", error_kind="invalid_args", translate=spec.translate, fix=_arg_fix(e, spec)
-            )
+            fix = _arg_fix(e, spec)
+            log.warning("tool arguments invalid", tool=name, errors=e.error_count(), fix=fix)
+            return ToolResult(name, False, error=f"invalid arguments: {e.error_count()} error(s)", error_kind="invalid_args", translate=spec.translate, fix=fix)
         validated = with_trusted(validated, spec.input_model, self.context)
         if spec.dataset is not None and validated.get("dataset") is not None:
             ds = self.datasets.get(validated["dataset"])
