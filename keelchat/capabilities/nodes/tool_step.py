@@ -216,6 +216,13 @@ class ToolStep(Node[ToolStepConfig]):
                 pending.status = "unknown" if res.error_kind == "timeout" else "failed"
             gave_up = tool_failed(ctx, cfg.tool, res.error_kind)
             label = _label(cfg.tool.rsplit(".", 1)[-1])
+            if res.error_kind in ("invalid_args", "unknown", "not_allowed"):  # the policy's arguments, not the backend: a retry cannot help
+                log.error("tool_step call rejected", step=step, tool=cfg.tool, kind=res.error_kind, fix=res.fix)
+                return NodeResult(
+                    f"I can't complete {label}: this step isn't set up right.",
+                    goal=f"Say {label} can't be completed because the step isn't set up right, and you'll stop here.",
+                    exit_reason="tool_unavailable",
+                )
             if gave_up or (pending is not None and pending.status == "unknown"):
                 return NodeResult(
                     f"I couldn't complete {label} right now.",

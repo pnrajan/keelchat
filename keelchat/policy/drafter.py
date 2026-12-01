@@ -26,7 +26,8 @@ Keys (no others): agent, charter, languages, tools, flow, guardrails, limits, me
 - flow: the steps in order, each a step name from the catalog, or `- name: {settings}` with that step's settings.
   Use only steps, tools, guardrails and datasets named in the catalog. To call one listed tool at a fixed point in the
   flow, give the entry its own name and run `tool_step`: `- find_order: {node: tool_step, tool: <tool>, ask: [<args>]}`,
-  naming only arguments the tool takes; `args: {zone: $time_zone}` fills one from an earlier answer or output. A step
+  naming only arguments the tool takes; `args: {zone: $timezone}` fills one from an earlier answer (by its `ask` name) and
+  `args: {zone: $plan.timezone}` from one field of an earlier step's result (`produces` names the whole result). A step
   that needs a dataset must name one of the listed datasets of its kind; if none fits, leave that step out.
 - Questions answered from documents: add `knowledge_search` to `tools` (answers side questions during any step), or
   a `knowledge` step when answering them is the bot's main job.
