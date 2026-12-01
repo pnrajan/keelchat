@@ -169,6 +169,11 @@ in-memory DuckDB, and statistics code runs in a sandbox with no network (`KEELCH
 answer is planned, checked and verified before it is shown; one that fails is marked partial. See
 [`examples/sales_analyst.yaml`](../examples/sales_analyst.yaml).
 
+The result rides along with the reply as a typed table, and code picks the chart its shape allows (a date and a
+number draw a line, a short text column and a number draw bars, two numbers draw points). The console and the website
+widget draw it with Vega-Lite; SMS, Slack and WhatsApp show the first rows as text. The model phrases the sentence
+next to it and cannot change a figure.
+
 ## Test a bot
 
 ```bash

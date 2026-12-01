@@ -29,6 +29,10 @@ before you run the test. The files build and pass the contract suite as written.
    - **Done?** Return `outputs={...}, complete=True`. The flow moves to the next step in the same turn.
    - `text` is the plain reply with the facts, and `goal` is what the reply must achieve. The model rewrites `text`
      to meet `goal`, and a checker makes sure nothing is invented.
+- **Showing something?** Return `items=[...]`: a `Table` (rows, with the chart their shape allows, chosen by code) or a
+  `Listing` (entries; `select="one"` makes them buttons or a pick list). Channels render an item or say `item.text()`;
+  the model never rewrites one. What the turn established for the console (a plan, an analysis, a handoff ticket)
+  goes on `ctx.facts`, not in the reply.
 3. **`acme_caps/guardrails.py`: the guardrail.** It runs on every reply, flags what it finds and supplies a
    replacement.
 4. **`acme-caps-agent.yaml`: the agent.** It uses the step by name in `flow:` and the guardrail by name in
@@ -48,7 +52,7 @@ async def salary_lookup(title: str, location: str = "") -> dict[str, str]:
     ...
 ```
 
-Input schema comes from the type hints, output schema from the return hint. Raise `ToolError(name, kind, message)`
+Input schema comes from the type hints, output schema from the return hint. The gateway validates what the tool returns against that hint: a backend answering another shape is a `bad_output` failure, never data. Raise `ToolError(name, kind, message)`
 for failures. `retries` is how many times the gateway retries after a timeout or any error (default 1). After three failed calls in a
 row the tool's circuit opens for 30 seconds for that tenant in that process, across turns, and calls fail fast until
 then. An argument named `tenant`, `user_id`, `session_id` or `agent` is always set from the server's context, never

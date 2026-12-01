@@ -87,6 +87,10 @@ charter text, which every prompt receives.
    fact check and the step's verifier. **Output guardrails** run with step context (`pii` always on; allowed PII per
    field). The **Response Generator** renders in the session language (tool text marked `translate=False` stays as
    posted). The **channel stage** splits or formats the reply for the channel's limits.
+   A reply is channel-neutral: `text` plus typed `items` (`keelchat/runtime/items.py`: a `Table`, whose chart hint code picks from
+   the column types, or a `Listing`), and `facts` about the turn for the console (handoff ticket, resume token, plan,
+   verification, analysis). A channel renders an item its own way or shows `item.text()`; it never renders facts.
+
 6. **After the reply is composed** the state is saved with optimistic versioning, the reply is handed to the channel,
    and the **memory writer** runs as a background
    task: typed JSON-schema extraction per policy field, `from` fields copy validated answers, sensitive fields need

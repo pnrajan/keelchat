@@ -20,4 +20,5 @@ class Exit(Node[EmptyConfig]):
         # a finished conversation has nothing left to come back for; any other exit keeps the resume invitation
         text = "Thank you!" if reason == "completed" else ctx.policy.defaults.exit_message
         goal = "Thank them warmly in a few words; nothing else is needed." if reason == "completed" else "Close politely and invite them back to finish later."
-        return NodeResult(text, goal=goal, items=[{"type": "resume_token", "token": token}], exit_reason=reason)
+        ctx.facts.resume_token = token
+        return NodeResult(text, goal=goal, exit_reason=reason)

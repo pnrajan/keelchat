@@ -99,7 +99,7 @@ class TurnResult:
     def to_dict(self) -> dict[str, Any]:
         return {
             "turn_id": self.turn_id,
-            "outbound": asdict(self.outbound),
+            "outbound": self.outbound.to_dict(),
             "rendered": [asdict(m) for m in self.rendered],
             "trace": [asdict(t) for t in self.trace],
             "errors": self.errors,
@@ -447,7 +447,7 @@ class Runtime:
                     log.info("duplicate message dropped", has_channel_message_id=True)
                     return TurnResult(
                         cached["turn_id"],
-                        OutboundMessage(**cached["outbound"]),
+                        OutboundMessage.from_dict(cached["outbound"]),
                         [ChannelMessage(**x) for x in cached["rendered"]],
                         [],
                         await self.session_state(session_id),
@@ -463,7 +463,7 @@ class Runtime:
                 await self.sessions.mark_seen(
                     session_id,
                     mid,
-                    {"turn_id": result.turn_id, "outbound": asdict(result.outbound), "rendered": [asdict(x) for x in result.rendered]},
+                    {"turn_id": result.turn_id, "outbound": result.outbound.to_dict(), "rendered": [asdict(x) for x in result.rendered]},
                 )
             return result
 

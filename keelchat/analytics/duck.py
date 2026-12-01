@@ -20,6 +20,7 @@ import pandas as pd
 from keelchat.analytics.models import Column, Scalar
 from keelchat.datasets.models import Dataset, StructuredDataset
 from keelchat.datasets.sources import local_copy
+from keelchat.runtime.items import ColumnType
 
 
 class AnalyticsError(Exception):
@@ -95,6 +96,23 @@ def plain(v: Any) -> Any:
     if isinstance(v, int | float | str | bool):
         return v
     return str(v)
+
+
+def column_kind(s: pd.Series) -> ColumnType:
+    """What a column holds, for display: pandas reads the dtype (a DECIMAL arrives as objects, so numbers are coerced
+    first, as `summarize` does)."""
+    if pd.api.types.is_bool_dtype(s):
+        return "bool"
+    if pd.api.types.is_datetime64_any_dtype(s):
+        return "date"
+    numeric = pd.to_numeric(s, errors="coerce") if s.dtype == object else s
+    if pd.api.types.is_numeric_dtype(numeric) and numeric.notna().any():
+        return "number"
+    present = s[s.notna()]
+    text = pd.api.types.is_string_dtype(s) or pd.api.types.is_object_dtype(s)
+    if text and len(present) and pd.to_datetime(present, errors="coerce", format="ISO8601").notna().all():
+        return "date"  # a month or day formatted as text (strftime in the SQL) still draws a line
+    return "text"
 
 
 def summarize(frame: pd.DataFrame) -> dict[str, dict[str, Scalar]]:
@@ -190,8 +208,8 @@ class DatasetDB:
     def _run(self, sql: str, row_cap: int, stats_cap: int, cursor: duckdb.DuckDBPyConnection) -> QueryResult:
         try:  # the cursor is closed by the thread that used it, also after an interrupt
             rel = cursor.execute(f"SELECT * FROM ({sql}) AS q LIMIT {int(stats_cap) + 1}")
-            cols = [Column(name=str(d[0]), type=str(d[1])) for d in rel.description or []]
             frame = rel.df()
+            cols = [Column(name=str(d[0]), type=str(d[1]), kind=column_kind(frame[str(d[0])])) for d in rel.description or []]
         finally:
             cursor.close()
         stats_capped = len(frame) > stats_cap

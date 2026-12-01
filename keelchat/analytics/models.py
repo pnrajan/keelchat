@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from keelchat.datasets.models import Dataset
 from keelchat.reasoning import Verification
+from keelchat.runtime import items
 
 Scalar = float | int | str | bool | None
 Status = Literal["ok", "partial", "failed"]
@@ -45,7 +46,10 @@ class AnalysisInput(_Out):
 
 class Column(_Out):
     name: str
+    #: the DuckDB type name, for the model
     type: str
+    #: what the value is for display, from the result frame's dtype (pandas decides, not the type name)
+    kind: items.ColumnType = "text"
 
 
 class AnalysisData(_Out):
@@ -105,3 +109,14 @@ class AnalysisResult(_Out):
     verification: Verification | None = None
     #: set when status is not ok; a category, never vendor or database error text
     error_kind: str | None = None
+
+    def items(self) -> list[items.Item]:
+        """What the user sees of the result: its rows as a table, with the chart their shape allows. The summary and
+        recommendations are the reply's text; a failed or empty result shows nothing."""
+        if self.status == "failed" or not self.data.columns:
+            return []
+        columns = [items.Column(name=c.name, type=c.kind) for c in self.data.columns]
+        rows: list[list[items.Scalar]] = [[v if isinstance(v, float | int | str | bool) or v is None else str(v) for v in row] for row in self.data.rows]
+        return [
+            items.Table(title=self.input.resolved_question, columns=columns, rows=rows, row_count=self.data.row_count, chart=items.chart_hint(columns, rows))
+        ]

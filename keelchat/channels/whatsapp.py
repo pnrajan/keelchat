@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from keelchat.channels.base import Channel, listable, split_text
+from keelchat.channels.base import Channel, items_as_text, split_text
 from keelchat.runtime.context import ChannelMessage, InboundMessage, OutboundMessage
+from keelchat.runtime.items import Listing
 
 
 class WhatsApp(Channel):
@@ -20,11 +21,13 @@ class WhatsApp(Channel):
         return {"from": user_id, "id": message_id, "text": {"body": text}}
 
     def render(self, message: OutboundMessage) -> list[ChannelMessage]:
-        out = [ChannelMessage(c, {"type": "text"}) for c in split_text(message.text, self.LIMIT)]
+        shown = items_as_text([it for it in message.items if not (isinstance(it, Listing) and it.select != "none")])
+        out = [ChannelMessage(c, {"type": "text"}) for c in split_text(message.text + (f"\n{shown}" if shown else ""), self.LIMIT)]
         rows = [
-            {"id": str(it.get("id", i)), "title": str(it.get("title", ""))[:24], "description": str(it.get("location", ""))[:72]}
-            for i, it in enumerate(message.items)
-            if listable(it)
+            {"id": e.key or str(i), "title": e.label[:24], "description": e.detail[:72]}
+            for it in message.items
+            if isinstance(it, Listing) and it.select != "none"
+            for i, e in enumerate(it.entries, 1)
         ][: self.LIST_MAX]
         if rows:
             out.append(ChannelMessage("Choose one", {"type": "interactive", "interactive": {"type": "list", "action": {"sections": [{"rows": rows}]}}}))

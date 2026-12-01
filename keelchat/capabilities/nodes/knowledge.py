@@ -8,6 +8,7 @@ from keelchat.datasets.models import UnstructuredRef
 from keelchat.reasoning import VERIFY_REPAIRS, Check, Issue, Plan, Task, feedback_text, plan_text, verified
 from keelchat.registry.core import CapabilityConfig, Node, NodeResult, node
 from keelchat.runtime.context import TurnContext
+from keelchat.runtime.items import Entry, Item, Listing
 from keelchat.runtime.llm import LLMRequest
 
 ANSWER_SCHEMA: dict[str, Any] = {
@@ -106,8 +107,8 @@ class Knowledge(Node[KnowledgeConfig]):
         text, v = await verified(ctx.services.llm, ctx.services.models, task, repairs(ctx, "knowledge")["verify"])
         assert v is not None  # _Answer never settles early
         ctx.llm_calls += v.llm_calls + v.rounds  # the loop's calls plus one answer per round
-        items: list[dict[str, Any]] = [{"type": "source", "title": r.get("title", "")} for r in results]
-        items.append({"type": "verification", "detail": True, "title": "Verification", "verification": v.model_dump(mode="json")})
+        items: list[Item] = [Listing(title="Sources", entries=[Entry(label=str(r.get("title", ""))) for r in results])]
+        ctx.facts.verification = v
         if v.passed and text != NO_ANSWER:
             return NodeResult(text, goal="Give this answer from our documents as written.", items=items)
         none = NO_ANSWER if v.passed else UNVERIFIED

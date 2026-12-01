@@ -330,7 +330,7 @@ EXAMPLE_HASHES = {
     "customer_feedback.yaml": "26a227fc3aa27f6e",
     "hiring_agent.yaml": "4de4dd91c8288d7b",
     "nps_survey.yaml": "6d8ba041b6a1b0c3",
-    "sales_analyst.yaml": "1ff09944e96f146d",
+    "sales_analyst.yaml": "32e524eca5d8f1c7",
     "support_assistant.yaml": "787fe7edc4ba1714",
 }
 

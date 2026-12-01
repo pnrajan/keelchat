@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from keelchat.runtime.context import OutboundMessage, TurnContext
+from keelchat.runtime.items import Item
 from keelchat.state.models import Turn
 
 #: the fences prompts wrap untrusted data in (runtime.llm.untrusted); a model that copies one into a reply leaks it
@@ -22,18 +23,10 @@ def strip_fences(text: str) -> str:
 AS_POSTED = {"en": "as posted", "es": "tal como se publicó", "fr": "tel que publié", "de": "wie veröffentlicht", "pt": "como publicado"}
 
 
-def verbatim_block(items: list[dict[str, object]], language: str) -> str:
+def verbatim_block(items: list[Item], language: str) -> str:
+    """The items listed after the reply, as written; numbered lines are marked "as posted" in the session language."""
     label = AS_POSTED.get(language, AS_POSTED["en"])
-    lines = []
-    for i, it in enumerate(items, 1):
-        title = it.get("title") or it.get("name") or ""
-        if it.get("type") == "choice":  # a survey option: its letter, the label as written
-            lines.append(f"({it.get('option')}) {title}")
-            continue
-        loc = f" — {it['location']}" if it.get("location") else ""
-        pay = f" — {it['pay']}" if it.get("pay") else ""
-        lines.append(f"{i}. {title}{loc}{pay} ({label})")
-    return "\n".join(lines)
+    return "\n".join(it.text(label) for it in items)
 
 
 class ResponseGenerator:
@@ -50,6 +43,7 @@ class ResponseGenerator:
             items=list(r.items) if r else [],
             end_of_conversation=ctx.state.finished,
             exit_reason=ctx.exit_reason,
+            facts=ctx.facts,
         )
         q = ctx.state.open_question
         ctx.state.turns.append(
@@ -64,5 +58,7 @@ class ResponseGenerator:
                 flagged=ctx.input_flagged,
             )
         )
-        ctx.state.turns.append(Turn(role="agent", text=text, language=ctx.language, step=ctx.route, field=q.field if q else None))
+        ctx.state.turns.append(
+            Turn(role="agent", text=text, language=ctx.language, step=ctx.route, field=q.field if q else None, items=list(r.items) if r else [])
+        )
         return ctx

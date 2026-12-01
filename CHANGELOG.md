@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Charts in the console and the website widget.** A reply's table draws the chart its shape allows (bar, line or
+  points, picked by code from the column kinds) with Vega-Lite; a selectable listing's entries are buttons that send the
+  entry's key or number. The widget loads the chart module from the API host, never from a third party. A month
+  formatted as text by the SQL counts as a date, so a trend draws a line. [Features](docs/FEATURES.md#answer-questions-about-data).
 - **Checks**: code that reads every draft before a model verifier does, registered with `@check` and run on every
   planner draft and every rewrite; a rejection goes back as the verifier's own typed feedback and the model verifier is
   not asked that round. Built in: `no_reasoning_leak` (a model thinking out loud), `no_internal_names`,
@@ -68,6 +72,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   CONTRIBUTING.md.
 
 ### Changed
+
+- A reply's `items` are typed (`keelchat/runtime/items.py`): a `Table` (rows, with the chart hint code picks from the
+  column kinds) or a `Listing` (entries, selectable or not). What the turn established for the console (handoff ticket,
+  resume token, plan, verification, analysis) moved from `items` to `facts`. Channels render an item or say
+  `item.text()`; text channels read the same as before. The gateway validates tool output against the tool's return
+  hint (`bad_output` on a mismatch), and `analytics_query` declares `AnalysisResult`, so `sales_analyst.yaml` hashes
+  differently: sessions pinned on the old hash fail closed after an upgrade and start again. Extensions that returned
+  dict items return a `Listing` (`examples/extensions/booking_caps/steps.py`). [Plan](docs/TYPED_ITEMS_PLAN.md).
 
 - With OpenRouter by key, `KEELCHAT_MODEL_VERIFY` unset means the classify model, as the planner's grounding check
   already was, instead of the generate model; a reasoning writer set with `KEELCHAT_MODEL_GENERATE` no longer spends

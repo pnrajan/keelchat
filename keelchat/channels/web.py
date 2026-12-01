@@ -20,4 +20,14 @@ class Web(Channel):
         )
 
     def render(self, message: OutboundMessage) -> list[ChannelMessage]:
-        return [ChannelMessage(message.text, {"items": message.items, "language": message.language, "end": message.end_of_conversation})]
+        return [
+            ChannelMessage(
+                message.text,
+                {
+                    "items": [i.model_dump(mode="json") for i in message.items],
+                    "facts": message.facts.model_dump(mode="json"),
+                    "language": message.language,
+                    "end": message.end_of_conversation,
+                },
+            )
+        ]

@@ -5,11 +5,10 @@ It reaches the tool only through the Tool Gateway (`ctx.services.gateway`), like
 
 from __future__ import annotations
 
-from typing import Any
-
 from keelchat.capabilities.nodes.common import answers_for
 from keelchat.registry.core import CapabilityConfig, Node, NodeResult, node
 from keelchat.runtime.context import TurnContext
+from keelchat.runtime.items import Listing
 
 ASK = ("slot", "Which of these times suits you? Reply with its number.", "the number or time of one listed slot")
 
@@ -48,7 +47,7 @@ class PickSlot(Node[PickSlotConfig]):
                 exit_reason="tool_unavailable" if not res.ok else "max_reasks",
             )
         ctx.state.data["slots"] = found
-        items: list[dict[str, Any]] = [{"title": s} for s in found]
+        items = [Listing.from_rows([{"title": s} for s in found], select="one")]
         return NodeResult(ASK[1], goal="List the open times and ask which one suits them, by number.", items=items, ask=ASK)
 
 

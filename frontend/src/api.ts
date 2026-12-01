@@ -1,6 +1,8 @@
+import type { Item, TurnFacts } from "./Analysis";
+
 export type TurnResponse = {
   turn_id: string;
-  outbound: { text: string; language: string; items: Record<string, unknown>[]; end_of_conversation: boolean; exit_reason: string | null };
+  outbound: { text: string; language: string; items: Item[]; facts: TurnFacts; end_of_conversation: boolean; exit_reason: string | null };
   rendered: { text: string; payload: Record<string, unknown> }[];
   trace: { stage: string; ms: number; skipped: boolean; note: string }[];
   errors: string[];

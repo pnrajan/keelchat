@@ -12,6 +12,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from keelchat.evals.case import ReplayCase
+from keelchat.runtime.items import Item
 
 
 def new_id(prefix: str) -> str:
@@ -35,6 +36,8 @@ class Turn(BaseModel):
     step: str | None = None
     field: str | None = None
     flagged: bool = False
+    #: what an agent turn showed besides its text, so a result can be reopened later
+    items: list[Item] = Field(default_factory=list)
 
 
 class StepState(BaseModel):

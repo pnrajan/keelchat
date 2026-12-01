@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, TypeAdapter
 
+from keelchat.analytics.models import AnalysisResult
 from keelchat.datasets.models import Dataset
 from keelchat.registry.core import action, tool
 from keelchat.runtime import usage
@@ -86,14 +87,13 @@ ANALYTICS_REPAIRS = {"sql": 3, "code": 3, "interpret": 2, "verify": 2}
 @tool("analytics_query", timeout_s=240.0, retries=0, dataset="structured", repairs=ANALYTICS_REPAIRS)
 async def analytics_query(
     question: str, dataset: Dataset, history: list[dict[str, str]] | None = None, repairs: dict[str, int] | None = None
-) -> dict[str, Any]:
+) -> AnalysisResult:
     """Answer a data question over a structured dataset: SQL, statistics when needed, findings and recommendations.
-    Returns an AnalysisResult. Thin client to the Analytics Service (ANALYTICS_URL). Not retried: one analysis can make
-    several model calls."""
+    Thin client to the Analytics Service (ANALYTICS_URL). Not retried: one analysis can make several model calls."""
     payload = {"question": question, "dataset": dataset.model_dump(mode="json"), "history": history or [], "repairs": repairs or {}}
     data: dict[str, Any] = await _post("analytics_query", "ANALYTICS_URL", "/analyze", payload, 240.0)
     usage.add(_CALLS.validate_python(data.pop("usage", [])))  # the service's model calls, on this turn's cost
-    return data
+    return AnalysisResult.model_validate(data)
 
 
 @action("submit_application", by="candidate", timeout_s=10.0)

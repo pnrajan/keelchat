@@ -24,7 +24,7 @@ async def test_happy_path_every_step_complete(policy_yaml):
     r = await say(rt, s.id, "backend engineer in austin")
     first = {k: v.lower() for k, v in tools.calls["job_search"][0].items()}
     assert "engineer" in first["role"] and first["location"] == "austin"
-    assert "Backend Engineer" in r.outbound.text and "(as posted)" in r.outbound.text and r.outbound.items[0]["id"] == "j1"
+    assert "Backend Engineer" in r.outbound.text and "(as posted)" in r.outbound.text and r.outbound.items[0].entries[0].label == "Backend Engineer"
     r = await say(rt, s.id, "1")
     assert "full name" in r.outbound.text.lower() and r.state.outputs["selected_job"]["id"] == "j1"
     r = await say(rt, s.id, "Jane Doe")
@@ -35,7 +35,7 @@ async def test_happy_path_every_step_complete(policy_yaml):
     assert tools.submitted[0]["answers"]["full_name"] == "Jane Doe"
     assert r.outbound.end_of_conversation and r.outbound.exit_reason == "completed"
     assert r.state.completed and all(v.status == "complete" for v in r.state.steps.values())
-    assert any(i["type"] == "resume_token" for i in r.outbound.items)
+    assert r.outbound.facts.resume_token
     r = await say(rt, s.id, "anything else?")
     assert r.route == "knowledge" or "already completed" in r.outbound.text  # a question after the end is answered
 

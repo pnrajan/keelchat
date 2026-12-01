@@ -143,6 +143,18 @@ a.pill.link { text-decoration: none; } a.pill.link:hover { color: var(--text); b
 .msg.user .bubble { background: var(--user); color: var(--user-ink); border-bottom-right-radius: 3px; }
 .msg.agent .bubble { background: var(--agent); border: 1px solid var(--border); border-bottom-left-radius: 3px; }
 .msg.error .bubble { background: var(--err-soft); color: var(--err); }
+.item { font-size: 13px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--agent); max-width: 100%; min-width: 0; }
+.item-title { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.item .scroll { overflow-x: auto; }
+.item table { border-collapse: collapse; font-variant-numeric: tabular-nums; width: 100%; }
+.item th, .item td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.item th { font-weight: 600; color: var(--muted); font-size: 11.5px; }
+.item th.num, .item td.num { text-align: right; }
+.item .chart { width: 100%; min-width: 260px; margin-bottom: 8px; --ink: var(--text); --line: var(--border); }
+.item .chart .vega-embed { width: 100%; } .item .chart .vega-embed summary { display: none; }
+.item ol { margin: 0; padding-left: 20px; } .item ol.keyed { list-style: none; padding-left: 0; } .item li { margin: 2px 0; }
+.item li button { font: inherit; text-align: left; padding: 3px 8px; border: 1px solid var(--accent); color: var(--accent); background: transparent; border-radius: 6px; cursor: pointer; }
+.item li button:hover { background: var(--accent); color: var(--accent-ink); }
 .meta { display: flex; gap: 6px; flex-wrap: wrap; font: 10.5px var(--mono); color: var(--faint); padding: 0 4px; }
 .meta span + span::before { content: "·"; margin-right: 6px; }
 .analysis-chip { align-self: flex-start; font-size: 12px; padding: 4px 10px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center; color: var(--muted); }

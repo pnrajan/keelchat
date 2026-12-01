@@ -150,10 +150,10 @@ class Handoff(Node[EmptyConfig]):
         st.exited, st.exit_reason, st.open_question = True, HANDED_OFF, None
         ctx.exit_reason = HANDED_OFF
         log.info("handed off", reason=reason, handoff=record.id)
+        ctx.facts.handoff_ticket, ctx.facts.handoff_reason = record.id, reason
         return NodeResult(
             "I've passed this to a person on our team; they'll pick it up from here.",
             goal="Say a person on the team now has the conversation and will pick it up from here; ask nothing.",
-            items=[{"type": "handoff", "ticket_id": record.id, "reason": reason}],
             exit_reason=HANDED_OFF,
         )
 

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, get_type_hi
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model
 
 from keelchat.datasets.models import NAME_PATTERN, Dataset, DatasetKind
+from keelchat.runtime.items import Item
 
 if TYPE_CHECKING:  # pragma: no cover
     from keelchat.runtime.context import TurnContext
@@ -66,10 +67,13 @@ def model_from_json_schema(name: str, schema: dict[str, Any]) -> type[BaseModel]
     return model
 
 
+def _return_type(fn: ToolFn) -> Any:
+    return get_type_hints(fn).get("return", Any)
+
+
 def _output_schema(fn: ToolFn) -> dict[str, Any]:
-    ret = get_type_hints(fn).get("return", Any)
     try:
-        return TypeAdapter(ret).json_schema()
+        return TypeAdapter(_return_type(fn)).json_schema()
     except Exception:
         return {}
 
@@ -83,6 +87,8 @@ class ToolSpec:
     fn: ToolFn
     input_model: type[BaseModel]
     output_schema: dict[str, Any]
+    #: the return hint of a platform tool; the gateway validates output against it (Any: not checked)
+    return_type: Any = Any
     translate: bool = True
     timeout_s: float = 5.0
     #: gateway attempts after the first failure (timeout, ToolError, exception)
@@ -170,7 +176,8 @@ class NodeResult:
 
     text: str
     goal: str = ""
-    items: list[dict[str, Any]] = dc_field(default_factory=list)
+    #: what the reply shows besides its text (a table, a list of options); channels render or say them
+    items: list[Item] = dc_field(default_factory=list)
     #: the question now open: (field, ask, expect); None → unchanged
     ask: tuple[str, str, str] | None = None
     #: the open question's answer is free text, so a reply in two parts is joined rather than asked "which one?"
@@ -181,8 +188,8 @@ class NodeResult:
     exit_reason: str | None = None
     #: PII categories legitimately requested, so output guardrails allow them
     allowed_pii: set[str] = dc_field(default_factory=set)
-    #: items shown verbatim (translate=False tools)
-    verbatim: list[dict[str, Any]] = dc_field(default_factory=list)
+    #: items listed after the reply's text, as written (translate=False tools, survey options)
+    verbatim: list[Item] = dc_field(default_factory=list)
     #: sent exactly as written, never rephrased: compliance and safety replies (opt-out, refusals, stop checks)
     fixed: bool = False
 
@@ -561,6 +568,7 @@ def tool(
                 fn=fn,
                 input_model=_input_model_from_signature(name, fn),
                 output_schema=_output_schema(fn),
+                return_type=_return_type(fn),
                 translate=translate,
                 timeout_s=timeout_s,
                 # a retried write could happen twice: writes are tried once unless you say otherwise

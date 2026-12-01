@@ -62,6 +62,19 @@ async def flaky_probe(key: str) -> dict[str, str]:
     raise ToolError("flaky_probe", "upstream", "down")
 
 
+async def test_output_that_does_not_match_the_return_type_is_a_failure_not_data():
+    """A tool declares what it returns (`job_search -> list[Job]`); a backend answering something else is `bad_output`,
+    and nothing of it reaches a node or a prompt."""
+
+    async def wrong(role: str, location: str = "") -> list[dict[str, str]]:
+        return [{"title": "no id or location"}]
+
+    r = await ToolGateway({"job_search"}, {"job_search": wrong}).call("job_search", {"role": "x"})
+    assert not r.ok and r.error_kind == "bad_output" and r.data is None and "unavailable" in r.as_prompt_data()
+    ok = await ToolGateway({"job_search"}, FakeTools().impls()).call("job_search", {"role": "x"})
+    assert ok.ok and ok.data[0]["id"] == "j1" and REGISTRY.tool("job_search").return_type is not None
+
+
 async def test_tool_retries_come_from_the_spec():
     calls = []
 

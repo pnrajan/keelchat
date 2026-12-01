@@ -25,6 +25,24 @@ export type AnalysisResult = {
   verification?: Verification | null;
 };
 
+/** What a reply shows besides its text: a table (with the chart its shape allows) or a listing. */
+export type Column = { name: string; type: "number" | "text" | "date" | "bool" };
+export type ChartHint = { mark: "bar" | "line" | "point"; x: string; y: string; series: string | null };
+export type Table = { kind: "table"; title: string; columns: Column[]; rows: (string | number | boolean | null)[][]; row_count: number; chart: ChartHint | null };
+export type Entry = { label: string; detail: string; key: string | null; url: string | null; action: string | null };
+export type Listing = { kind: "list"; title: string; entries: Entry[]; select: "none" | "one" | "many" };
+export type Item = Table | Listing;
+export type Thought = { need: string; unknown: string; plan: string[]; rules: string[]; added_rules: string[] };
+/** About the turn, for the inspector: never rendered by a channel. */
+export type TurnFacts = {
+  handoff_ticket: string | null;
+  handoff_reason: string | null;
+  resume_token: string | null;
+  reasoning: Thought | null;
+  verification: Verification | null;
+  analysis: AnalysisResult | null;
+};
+
 const SHOWN_ROWS = 20;
 const STATUS_TEXT: Record<string, string> = {
   ok: "Every figure checked against the data",
@@ -32,15 +50,13 @@ const STATUS_TEXT: Record<string, string> = {
   failed: "Could not answer",
 };
 
-export function latestAnalysis(items: Record<string, unknown>[] | undefined): AnalysisResult | null {
-  const it = (items ?? []).find((i) => i.type === "analysis_result");
-  return it ? (it.result as AnalysisResult) : null;
+export function latestAnalysis(facts: TurnFacts | undefined): AnalysisResult | null {
+  return facts?.analysis ?? null;
 }
 
 /** The verification of the latest turn: an analysis's, or a verified answer's own item (knowledge). */
-export function latestVerification(items: Record<string, unknown>[] | undefined): Verification | null {
-  const it = (items ?? []).find((i) => i.type === "verification");
-  return it ? (it.verification as Verification) : latestAnalysis(items)?.verification ?? null;
+export function latestVerification(facts: TurnFacts | undefined): Verification | null {
+  return facts?.verification ?? facts?.analysis?.verification ?? null;
 }
 
 function VerificationView({ v }: { v: Verification }) {
