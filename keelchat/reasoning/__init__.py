@@ -205,7 +205,10 @@ async def verify(
     for c in to_judge:  # a check the verifier skipped has not passed
         r = judged.get(c.id) or {}
         results.append(CheckResult(id=c.id, passed=r.get("passed") is True, detail=str(r.get("detail") or ("" if r else "not judged"))))
-    issues = [Issue.model_validate(i) for i in verdict.get("issues") or [] if i.get("stage") in task.stages and i.get("problem")]
+    # the two fields the loop uses; a key the provider adds despite the schema (seen: `sql: ""`) is not a reason to fail
+    issues = [
+        Issue(stage=str(i["stage"]), problem=str(i["problem"])) for i in verdict.get("issues") or [] if i.get("stage") in task.stages and i.get("problem")
+    ]
     return results, issues
 
 
