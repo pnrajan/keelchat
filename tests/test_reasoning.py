@@ -97,3 +97,31 @@ async def test_an_unreadable_plan_is_asked_for_again_then_kept_as_text():
     llm = Broken(['{"method": "read the pass', '{"method": "still cut'])
     plan, _ = await prepare(llm, MODELS, Sum(["4"]))
     assert plan.method.startswith('{"method": "still cut') and llm.calls == 2
+
+
+async def test_a_verifier_issue_with_an_extra_key_is_kept_not_fatal():
+    """A provider can add a key the schema forbids (seen live: `sql: ""` on an issue). The issue is still a problem to
+    feed back; an unreadable one is dropped. Neither fails the analysis."""
+    from typing import Any
+
+    from keelchat.reasoning import verify
+    from keelchat.runtime.llm import LLMClient, LLMRequest
+
+    class Chatty(LLMClient):
+        async def complete(self, req: LLMRequest) -> str:
+            raise AssertionError("not used")
+
+        async def structured(self, req: LLMRequest, schema: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "checks": [{"id": "c1", "passed": True, "detail": "ok", "note": "extra"}],
+                "issues": [
+                    {"stage": "answer", "problem": "the total is off by one", "sql": ""},
+                    {"stage": "answer", "problem": None},
+                    {"stage": "nowhere", "problem": "wrong stage"},
+                ],
+            }
+
+    plan, checks = Plan(method="sum", rationale="r"), [Check(id="c1", claim="it adds up")]
+    results, issues = await verify(Chatty(), MODELS, Sum(["4"]), plan, checks, [], "4")
+    assert [(r.id, r.passed) for r in results] == [("c1", True)]
+    assert [(i.stage, i.problem) for i in issues] == [("answer", "the total is off by one")]
